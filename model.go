@@ -129,6 +129,27 @@ type ClassLimit struct {
 	Max   LimitValue `json:"max"`
 }
 
+// CheckerConfig references an external check attached to a scope.
+// The checker is consulted on the acquisition path only: expiry and
+// release never ask anyone anything. A scope whose checker is
+// unreachable fails closed.
+type CheckerConfig struct {
+	// Name identifies the checker in audits and refusal reports.
+	Name string `json:"name"`
+
+	// URL is the webhook endpoint. The request carries the machine's
+	// full label set, because that is how the checker decides which
+	// checks apply to it.
+	URL string `json:"url"`
+
+	// TimeoutSeconds bounds one check; zero means the default.
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
+}
+
+// DefaultCheckTimeoutSeconds bounds a webhook check when the scope
+// does not state one.
+const DefaultCheckTimeoutSeconds = 5
+
 // Scope is a named set of machines sharing a blast radius or a
 // capacity, with the limits on how much work may be in flight across
 // its membership. "Failure domain" and "resource pool" are the same
@@ -146,6 +167,10 @@ type Scope struct {
 	WriteLimit  *LimitValue  `gorm:"serializer:json"`
 	ReadLimit   *LimitValue  `gorm:"serializer:json"`
 	ClassLimits []ClassLimit `gorm:"serializer:json"`
+
+	// Checkers are external systems asked, on the acquisition path,
+	// whether work on this scope's machines may proceed.
+	Checkers []CheckerConfig `gorm:"serializer:json"`
 
 	CreatedAt time.Time
 	UpdatedAt time.Time

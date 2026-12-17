@@ -40,6 +40,10 @@ import (
 type Engine struct {
 	db  *gorm.DB
 	now func() time.Time
+
+	// checker resolves a scope's checker configuration to a Checker.
+	// Nil means webhooks, per loto.CheckerConfig.
+	checker func(loto.CheckerConfig) Checker
 }
 
 // New builds an engine over d.
@@ -51,6 +55,14 @@ func New(d *gorm.DB) *Engine {
 // production code never calls it.
 func (e *Engine) WithClock(now func() time.Time) *Engine {
 	e.now = now
+	return e
+}
+
+// WithCheckerFactory installs the resolver that turns a scope's
+// checker configuration into a Checker. It exists for tests;
+// production installs nothing and gets webhooks.
+func (e *Engine) WithCheckerFactory(f func(loto.CheckerConfig) Checker) *Engine {
+	e.checker = f
 	return e
 }
 
@@ -121,6 +133,26 @@ func (e *Engine) Acquire(ctx context.Context, req AcquireRequest) (*AcquireResul
 
 	names := dedup(req.Machines)
 
+	// External checks run before any transaction opens, and only for
+	// acquisitions that are not forced: a bolt cutter does not wait
+	// for anyone's opinion.
+	var checkRefusals Refusals
+	if !req.Force {
+		checkRefusals = e.runChecks(ctx, names, req)
+	}
+
+	if len(checkRefusals) > 0 {
+		// The request is already dead. Evaluate the limits anyway so
+		// the operator sees every problem in one report, then refuse.
+		// The transaction never writes, so rolling it back is bookkeeping.
+		var limitRefusals Refusals
+		e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			limitRefusals = e.reportOnlyLimits(ctx, tx, names, req)
+			return errReportOnly
+		})
+		return nil, append(checkRefusals, limitRefusals...)
+	}
+
 	var result *AcquireResult
 	err := e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var err error
@@ -131,6 +163,26 @@ func (e *Engine) Acquire(ctx context.Context, req AcquireRequest) (*AcquireResul
 		return nil, err
 	}
 	return result, nil
+}
+
+// errReportOnly rolls back the report-only transaction that collects
+// limit refusals for an already-refused acquisition. Nothing inside it
+// writes, so the rollback discards nothing.
+var errReportOnly = errors.New("loto: report-only transaction")
+
+// reportOnlyLimits evaluates scope limits for machines the request
+// names, without creating anything. It feeds the aggregated refusal
+// report when external checks have already refused the request.
+func (e *Engine) reportOnlyLimits(ctx context.Context, tx *gorm.DB, names []string, req AcquireRequest) Refusals {
+	var machines []loto.Machine
+	if err := tx.Where("name IN ?", names).Find(&machines).Error; err != nil {
+		return Refusals{{Reason: fmt.Sprintf("limit preflight failed: %v", err)}}
+	}
+	ids := make([]uint, 0, len(machines))
+	for _, m := range machines {
+		ids = append(ids, m.ID)
+	}
+	return e.checkScopeLimits(ctx, tx, ids, req, e.now())
 }
 
 func validate(req AcquireRequest) error {
