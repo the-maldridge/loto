@@ -214,21 +214,10 @@ func holderOf(a *webapp.App, r *http.Request) (string, loto.HolderKind, error) {
 	return identity, loto.HolderHuman, nil
 }
 
-// hasPerm asks the store whether the caller holds p, the same way the
-// route guard does. The request-scoped auth.HasPerm reads only the
-// session's presented groups, which is a narrower question: an account
-// whose groups live in the database would pass the guard and fail the
-// handler, and the mismatch is exactly the kind of silent disagreement
-// this package exists to avoid.
+// hasPerm applies the route guard's rule inside a handler: the groups
+// the credential presents, the memberships the database records, and
+// whatever either implies, whichever backend signed the caller in.
 func hasPerm(a *webapp.App, r *http.Request, p auth.Perm) bool {
 	svc := a.AuthService()
-	if svc == nil {
-		return false
-	}
-	identity, err := auth.MustIdentity(r)
-	if err != nil {
-		return false
-	}
-	ok, err := svc.HasPerm(r.Context(), identity, p)
-	return err == nil && ok
+	return svc != nil && svc.PermitsRequest(r, p)
 }
