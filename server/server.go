@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/the-maldridge/authware/backend/apitoken"
+	"github.com/the-maldridge/authware/backend/ldap"
 	"github.com/the-maldridge/webapp"
 	"github.com/the-maldridge/webapp/adminui"
 	"github.com/the-maldridge/webapp/auth"
@@ -63,6 +64,11 @@ const (
 	EnvBootstrapPassword = "LOTO_BOOTSTRAP_PASSWORD"
 )
 
+// EnvLDAPURL, when set, adds an LDAP directory to the password
+// backends, behind the local accounts. The backend reads it and its
+// other AUTHWARE_LDAP_* settings itself.
+const EnvLDAPURL = "AUTHWARE_LDAP_URL"
+
 // New builds the application: the LOTO environment prefix, the loto
 // schema migrated at construction, authentication installed, and the
 // API registered. The engine runs over the application's own
@@ -111,22 +117,10 @@ func New(opts ...webapp.Option) (*webapp.App, *core.Engine, error) {
 // automation can hold a bearer token and be a machine holder. Without
 // one, bearer tokens are only those issued from the database.
 func installAuth(a *webapp.App) error {
-	opts := []auth.Option{
-		auth.WithLogger(slog.Default()),
+	opts, err := authOptions()
+	if err != nil {
+		return err
 	}
-	if path := strings.TrimSpace(os.Getenv("LOTO_APITOKEN_FILE")); path != "" {
-		lookup, err := tokenFileLookup(path)
-		if err != nil {
-			return fmt.Errorf("api token file %s: %w", path, err)
-		}
-		opts = append(opts, auth.WithTokenMechanism(apitoken.NewWithLookup(lookup)))
-	}
-
-	if domains := parseCertDomains(os.Getenv(EnvCertDomains)); len(domains) > 0 {
-		suffix := strings.ToLower(strings.TrimSpace(os.Getenv(EnvCertHostSuffix)))
-		opts = append(opts, auth.WithCertMechanism(hostCert{domains: domains, suffix: suffix}))
-	}
-
 	svc, err := auth.New(a.DB, opts...)
 	if err != nil {
 		return err
@@ -135,6 +129,35 @@ func installAuth(a *webapp.App) error {
 		return fmt.Errorf("authentication schema: %w", err)
 	}
 	return a.InstallAuth(svc)
+}
+
+// authOptions reads from the environment which ways in this server has.
+func authOptions() ([]auth.Option, error) {
+	opts := []auth.Option{
+		auth.WithLogger(slog.Default()),
+	}
+	if path := strings.TrimSpace(os.Getenv("LOTO_APITOKEN_FILE")); path != "" {
+		lookup, err := tokenFileLookup(path)
+		if err != nil {
+			return nil, fmt.Errorf("api token file %s: %w", path, err)
+		}
+		opts = append(opts, auth.WithTokenMechanism(apitoken.NewWithLookup(lookup)))
+	}
+
+	if os.Getenv(EnvLDAPURL) != "" {
+		directory, err := ldap.New()
+		if err != nil {
+			return nil, fmt.Errorf("ldap: %w", err)
+		}
+		opts = append(opts, auth.WithMechanism(directory))
+	}
+
+	if domains := parseCertDomains(os.Getenv(EnvCertDomains)); len(domains) > 0 {
+		suffix := strings.ToLower(strings.TrimSpace(os.Getenv(EnvCertHostSuffix)))
+		opts = append(opts, auth.WithCertMechanism(hostCert{domains: domains, suffix: suffix}))
+	}
+
+	return opts, nil
 }
 
 // bootstrap makes sure the operator can get in. The bootstrap account

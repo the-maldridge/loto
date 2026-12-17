@@ -25,7 +25,9 @@ var serveCmd = &cobra.Command{
 		"see the framework's database and TLS variables, plus\n" +
 		"LOTO_APITOKEN_FILE, LOTO_BOOTSTRAP_IDENTITY,\n" +
 		"LOTO_BOOTSTRAP_PASSWORD, LOTO_CERT_DOMAINS, and\n" +
-		"LOTO_CERT_HOST_SUFFIX.",
+		"LOTO_CERT_HOST_SUFFIX. Setting AUTHWARE_LDAP_URL enables LDAP\n" +
+		"logins, with AUTHWARE_LDAP_BASEDN, AUTHWARE_LDAP_BIND_TEMPLATE,\n" +
+		"and AUTHWARE_LDAP_GROUPATTR (usually memberOf).",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		a, e, err := server.New()
 		if err != nil {

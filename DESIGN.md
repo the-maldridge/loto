@@ -364,6 +364,14 @@ loto/
 ## 7. Authentication and authorization
 
 - Humans: webapp sessions (password or a directory mechanism).
+  Setting `AUTHWARE_LDAP_URL` adds authware's LDAP backend behind the
+  local accounts, which stay as the way in when the directory is down.
+  Directory groups hold loto permissions once granted them on the
+  access control screen. Grants are keyed by identity, so a directory
+  user and a local account of the same name are one principal.
+- A host that fails validation after a reboot may release its lock.
+  Further work is held back by the external check refusing it, not by
+  the lock.
 - loto sets no password requirements of its own; it keeps the
   framework's defaults.
 - A request's holder kind follows its credential: a bearer token or
