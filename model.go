@@ -185,7 +185,7 @@ func (Scope) TableName() string { return "scopes" }
 // the fleet.
 type ScopeMember struct {
 	ScopeID   uint `gorm:"primaryKey"`
-	MachineID uint `gorm:"primaryKey"`
+	MachineID uint `gorm:"primaryKey;index"`
 }
 
 func (ScopeMember) TableName() string { return "scope_members" }

@@ -224,7 +224,9 @@ Decided:
   whose rules match it. No first-match ordering.
 - Scope membership is **materialized** in a `scope_members` table,
   rebuilt transactionally whenever a machine's labels change or a
-  scope's selectors are edited — both rare admin operations. The lock
+  scope's selectors are edited — both rare admin operations. A label
+  change rewrites only that machine's rows; a selector edit rewrites
+  only that scope's. The lock
   path then costs joins and counts over in-flight locks, never a walk
   of the fleet, and percentage limits are a plain count of members.
   Selectors still *define* membership; only evaluation is cached, and

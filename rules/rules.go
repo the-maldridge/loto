@@ -20,9 +20,9 @@ import (
 const insertBatch = 1000
 
 // RebuildScope recomputes one scope's membership from its selectors.
-// It is called whenever the scope's selectors change or a machine's
-// labels change, inside the same transaction as the change itself, so
-// the cache is never stale between transactions.
+// It is called whenever the scope's selectors change, inside the same
+// transaction as the change itself, so the cache is never stale
+// between transactions.
 func RebuildScope(ctx context.Context, d *gorm.DB, scope *loto.Scope) error {
 	var machines []loto.Machine
 	if err := d.WithContext(ctx).Find(&machines).Error; err != nil {
@@ -47,19 +47,31 @@ func RebuildScope(ctx context.Context, d *gorm.DB, scope *loto.Scope) error {
 	})
 }
 
-// RebuildMachine recomputes every scope's membership for one machine,
-// after its labels change.
+// RebuildMachine recomputes which scopes one machine belongs to, after
+// its labels change. Only that machine's rows are rewritten, so the
+// cost follows the number of scopes, not the size of the fleet.
 func RebuildMachine(ctx context.Context, d *gorm.DB, machine *loto.Machine) error {
 	var scopes []loto.Scope
 	if err := d.WithContext(ctx).Find(&scopes).Error; err != nil {
 		return err
 	}
-	for i := range scopes {
-		if err := RebuildScope(ctx, d, &scopes[i]); err != nil {
-			return err
+
+	members := make([]loto.ScopeMember, 0, len(scopes))
+	for _, s := range scopes {
+		if loto.MatchesAny(s.Selectors, machine.Labels) {
+			members = append(members, loto.ScopeMember{ScopeID: s.ID, MachineID: machine.ID})
 		}
 	}
-	return nil
+
+	return d.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("machine_id = ?", machine.ID).Delete(&loto.ScopeMember{}).Error; err != nil {
+			return err
+		}
+		if len(members) == 0 {
+			return nil
+		}
+		return tx.CreateInBatches(members, insertBatch).Error
+	})
 }
 
 // EmptyScopes returns the names of scopes whose selectors match no
