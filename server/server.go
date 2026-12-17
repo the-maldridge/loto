@@ -123,6 +123,11 @@ func installAuth(a *webapp.App) error {
 		opts = append(opts, auth.WithTokenMechanism(apitoken.NewWithLookup(lookup)))
 	}
 
+	if domains := parseCertDomains(os.Getenv(EnvCertDomains)); len(domains) > 0 {
+		suffix := strings.ToLower(strings.TrimSpace(os.Getenv(EnvCertHostSuffix)))
+		opts = append(opts, auth.WithCertMechanism(hostCert{domains: domains, suffix: suffix}))
+	}
+
 	svc, err := auth.New(a.DB, opts...)
 	if err != nil {
 		return err

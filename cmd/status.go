@@ -14,7 +14,11 @@ var statusCmd = &cobra.Command{
 	Use:   "status",
 	Short: "list held locks",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		locks, err := newClient().ListLocks(cmd.Context(), statusMachine)
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		locks, err := c.ListLocks(cmd.Context(), statusMachine)
 		if err != nil {
 			return err
 		}
@@ -32,7 +36,11 @@ var eventsCmd = &cobra.Command{
 	Use:   "events",
 	Short: "show the audit trail",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		events, err := newClient().Events(cmd.Context(), eventsMachine, eventsLimit)
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		events, err := c.Events(cmd.Context(), eventsMachine, eventsLimit)
 		if err != nil {
 			return err
 		}

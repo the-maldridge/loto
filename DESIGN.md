@@ -369,11 +369,9 @@ loto/
 - Machines: client certificates, per webapp auth. The target
   environment already runs certificate infrastructure with unique
   identities per host, so host agents present their host cert and the
-  credential *is* the machine's identity. Credentials identify the
-  holder; which machine was targeted is recorded on the lock itself.
-- Service automations that lock many machines may present a service
-  certificate or bearer token instead; the mechanism choice is
-  deployment policy, not a schema difference.
+  credential *is* the machine's identity. A host may target only the
+  machine it is.
+- Service automations that lock many machines present a bearer token.
 - Accounts, groups, and tokens are managed on the framework's access
   control screen at `/ui/admin/`, which requires `CORE:ADMIN`. The
   bootstrap account holds it.
@@ -385,6 +383,29 @@ loto/
   - `LOTO:CONFIG` manage scopes, selectors, limits, work classes;
     grantable to automation alone (config-only access)
   - `LOTO:AUDIT` read the event log
+
+### Host certificates
+
+Certificate authentication is on when `LOTO_CERT_DOMAINS` lists the
+domains hosts are named in, and the listener verifies client
+certificates (`LOTO_TLS_CERT`, `LOTO_TLS_KEY`, `LOTO_TLS_CLIENT_CA`,
+`LOTO_TLS_CLIENT_AUTH=verify-if-given`, which still admits browsers).
+loto terminates TLS itself: behind a TLS-terminating proxy no
+certificate arrives.
+
+- A host's certificate carries the DNS name
+  `<host><suffix>.<domain>`, where the suffix is
+  `LOTO_CERT_HOST_SUFFIX` and empty unless set. Short names are unique across the domains, so the machine is
+  `<host>`, in lower case, and its machine record must be too.
+- The holder is `host:<host>`, apart from any account named like it.
+- Any certificate from the configured authority that fits the
+  convention holds `LOTO:LOCK`, so that authority should issue only to
+  hosts trusted to lock.
+- A host may lock only itself, and releases only its own locks,
+  whatever else it has been granted. It can read every lock.
+- Automation that locks many machines uses a bearer token.
+- loto does no revocation checking; short-lived certificates bound the
+  exposure of a stolen key.
 
 ## 8. Open questions
 

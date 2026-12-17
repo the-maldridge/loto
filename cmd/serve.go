@@ -23,8 +23,9 @@ var serveCmd = &cobra.Command{
 	Long: "serve runs the loto API and, with it, the reaper that records\n" +
 		"expirations. Configuration comes from the LOTO environment:\n" +
 		"see the framework's database and TLS variables, plus\n" +
-		"LOTO_APITOKEN_FILE, LOTO_BOOTSTRAP_IDENTITY, and\n" +
-		"LOTO_BOOTSTRAP_PASSWORD.",
+		"LOTO_APITOKEN_FILE, LOTO_BOOTSTRAP_IDENTITY,\n" +
+		"LOTO_BOOTSTRAP_PASSWORD, LOTO_CERT_DOMAINS, and\n" +
+		"LOTO_CERT_HOST_SUFFIX.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		a, e, err := server.New()
 		if err != nil {

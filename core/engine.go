@@ -124,6 +124,10 @@ type AcquireRequest struct {
 	// Force skips limits and compatibility and cancels conflicting
 	// locks. Humans only; the engine rejects it otherwise.
 	Force bool
+
+	// OnlyMachine, when set, is the one machine this holder may lock:
+	// a host authenticated as itself.
+	OnlyMachine string
 }
 
 // AcquireResult reports what a successful acquisition created and,
@@ -136,6 +140,11 @@ type AcquireResult struct {
 // Acquire locks every named machine or none.
 func (e *Engine) Acquire(ctx context.Context, req AcquireRequest) (*AcquireResult, error) {
 	if err := validate(req); err != nil {
+		return nil, err
+	}
+	// Refused before anything is looked up or any checker is asked: the
+	// caller has no business with those machines.
+	if err := selfOnly(req); err != nil {
 		return nil, err
 	}
 
@@ -213,6 +222,27 @@ func validate(req AcquireRequest) error {
 		return errors.New("only humans may force")
 	case !req.Mode.IsWrite() && req.WorkClass != "":
 		return errors.New("read locks carry no work class")
+	}
+	return nil
+}
+
+// selfOnly refuses every machine other than the one a restricted
+// holder is.
+func selfOnly(req AcquireRequest) error {
+	if req.OnlyMachine == "" {
+		return nil
+	}
+	var refusals Refusals
+	for _, name := range req.Machines {
+		if name != req.OnlyMachine {
+			refusals = append(refusals, Refusal{
+				Machine: name,
+				Reason:  fmt.Sprintf("host %s may only lock itself", req.OnlyMachine),
+			})
+		}
+	}
+	if len(refusals) > 0 {
+		return refusals
 	}
 	return nil
 }

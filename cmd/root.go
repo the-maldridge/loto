@@ -3,7 +3,9 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -13,6 +15,9 @@ import (
 var (
 	flagServer string
 	flagToken  string
+	flagCert   string
+	flagKey    string
+	flagCA     string
 )
 
 var rootCmd = &cobra.Command{
@@ -29,6 +34,12 @@ func init() {
 		envOr("LOTO_SERVER", "http://localhost:8080"), "loto server URL")
 	rootCmd.PersistentFlags().StringVar(&flagToken, "token",
 		os.Getenv("LOTO_TOKEN"), "API bearer token (automation)")
+	rootCmd.PersistentFlags().StringVar(&flagCert, "cert",
+		os.Getenv("LOTO_CLIENT_CERT"), "host certificate file, with --key")
+	rootCmd.PersistentFlags().StringVar(&flagKey, "key",
+		os.Getenv("LOTO_CLIENT_KEY"), "host certificate key file")
+	rootCmd.PersistentFlags().StringVar(&flagCA, "cacert",
+		os.Getenv("LOTO_CA"), "authority that signed the server's certificate")
 }
 
 // Execute runs the CLI.
@@ -37,8 +48,19 @@ func Execute() error {
 }
 
 // newClient builds the client from the persistent flags.
-func newClient() *client.Client {
-	return &client.Client{BaseURL: flagServer, Token: flagToken}
+func newClient() (*client.Client, error) {
+	c := &client.Client{BaseURL: flagServer, Token: flagToken}
+	if flagCert == "" && flagKey == "" && flagCA == "" {
+		return c, nil
+	}
+	// A certificate is only ever presented over TLS; sending the request
+	// in the clear instead would fail with a puzzling 401.
+	if !strings.HasPrefix(flagServer, "https://") {
+		return nil, fmt.Errorf("certificates need an https server, not %q", flagServer)
+	}
+	var err error
+	c.HTTP, err = client.TLSClient(flagCert, flagKey, flagCA)
+	return c, err
 }
 
 func envOr(key, def string) string {

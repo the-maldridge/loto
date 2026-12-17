@@ -42,7 +42,11 @@ var lockCmd = &cobra.Command{
 			params.TTLSeconds = int64(lockTTL.Seconds())
 		}
 
-		resp, err := newClient().Acquire(cmd.Context(), params)
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		resp, err := c.Acquire(cmd.Context(), params)
 		var refusals *client.Refusals
 		if errors.As(err, &refusals) {
 			for _, r := range refusals.Refusals {
@@ -76,7 +80,11 @@ var unlockCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if err := newClient().Release(cmd.Context(), id, unlockAny); err != nil {
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		if err = c.Release(cmd.Context(), id, unlockAny); err != nil {
 			return err
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "released lock %d\n", id)
@@ -101,7 +109,11 @@ var renewCmd = &cobra.Command{
 		if renewTTL <= 0 {
 			return errors.New("--ttl must be positive")
 		}
-		lock, err := newClient().Renew(cmd.Context(), id, renewTTL)
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		lock, err := c.Renew(cmd.Context(), id, renewTTL)
 		if err != nil {
 			return err
 		}

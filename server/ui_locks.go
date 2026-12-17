@@ -193,6 +193,7 @@ func acquireSubmit(a *webapp.App, e *core.Engine) http.HandlerFunc {
 			return
 		}
 
+		self, _ := certHost(a, r)
 		result, err := e.Acquire(r.Context(), core.AcquireRequest{
 			Machines:   machines,
 			Mode:       mode,
@@ -201,6 +202,8 @@ func acquireSubmit(a *webapp.App, e *core.Engine) http.HandlerFunc {
 			Holder:     identity,
 			HolderKind: kind,
 			Force:      draft.Force,
+
+			OnlyMachine: self,
 		})
 		if err != nil {
 			var refusals core.Refusals
@@ -251,6 +254,11 @@ func uiRelease(a *webapp.App, e *core.Engine) http.HandlerFunc {
 		}
 
 		any := lock.Holder != identity
+		if _, isHost := certHost(a, r); any && isHost {
+			a.Flash(w, auth.FlashError, "a host certificate releases only its own locks")
+			a.SeeOther(w, r, "/locks")
+			return
+		}
 		if any && !hasPerm(a, r, PermReleaseAny) {
 			a.Flash(w, auth.FlashError, "LOTO:RELEASE-ANY is required to release another holder's lock")
 			a.SeeOther(w, r, "/locks")

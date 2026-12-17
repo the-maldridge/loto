@@ -104,6 +104,7 @@ func acquire(a *webapp.App, e *core.Engine) http.HandlerFunc {
 			return
 		}
 
+		self, _ := certHost(a, r)
 		result, err := e.Acquire(r.Context(), core.AcquireRequest{
 			Machines:   params.Machines,
 			Mode:       params.Mode,
@@ -113,6 +114,8 @@ func acquire(a *webapp.App, e *core.Engine) http.HandlerFunc {
 			HolderKind: kind,
 			TTL:        time.Duration(params.TTLSeconds) * time.Second,
 			Force:      params.Force,
+
+			OnlyMachine: self,
 		})
 		if err != nil {
 			writeEngineError(w, err)
@@ -206,6 +209,10 @@ func release(a *webapp.App, e *core.Engine) http.HandlerFunc {
 		any, err := strconv.ParseBool(r.URL.Query().Get("any"))
 		if err != nil {
 			any = false
+		}
+		if _, isHost := certHost(a, r); any && isHost {
+			writeError(w, http.StatusForbidden, "a host certificate releases only its own locks")
+			return
 		}
 		if any && !hasPerm(a, r, PermReleaseAny) {
 			writeError(w, http.StatusForbidden, "LOTO:RELEASE-ANY is required to release another holder's lock")

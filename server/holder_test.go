@@ -3,7 +3,6 @@ package server
 import (
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -63,20 +62,8 @@ func TestTokenHolderIsMachine(t *testing.T) {
 	assertHolderKind(t, a.Do(req), loto.HolderMachine)
 }
 
-// hostCert names the certificate's subject as the identity.
-type hostCert struct{}
-
-func (hostCert) Name() string { return "hostcert" }
-
-func (hostCert) AuthCert(r *http.Request) (auth.User, error) {
-	return auth.User{
-		Identity: auth.VerifiedChains(r)[0][0].Subject.CommonName,
-		Groups:   map[string]struct{}{"LOTO:LOCK": {}},
-	}, nil
-}
-
 func TestCertHolderIsMachine(t *testing.T) {
-	a := newUIApp(t, auth.WithCertMechanism(hostCert{}))
+	a := newUIApp(t, auth.WithCertMechanism(hostCert{domains: []string{"example.com"}, suffix: "-mgmt"}))
 	seedUIMachine(t, a, "pump-1", nil)
 
 	req, err := http.NewRequest(http.MethodPost, "/api/v1/locks",
@@ -84,7 +71,7 @@ func TestCertHolderIsMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cert := &x509.Certificate{Subject: pkix.Name{CommonName: "pump-1"}}
+	cert := &x509.Certificate{DNSNames: []string{"pump-1-mgmt.example.com"}}
 	req.TLS = &tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{cert}}}
 	assertHolderKind(t, a.Do(req), loto.HolderMachine)
 }
