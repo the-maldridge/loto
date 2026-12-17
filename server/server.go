@@ -113,7 +113,6 @@ func New(opts ...webapp.Option) (*webapp.App, *core.Engine, error) {
 func installAuth(a *webapp.App) error {
 	opts := []auth.Option{
 		auth.WithLogger(slog.Default()),
-		auth.WithPasswordPolicy(auth.RecommendedPasswordPolicy()),
 	}
 	if path := strings.TrimSpace(os.Getenv("LOTO_APITOKEN_FILE")); path != "" {
 		lookup, err := tokenFileLookup(path)

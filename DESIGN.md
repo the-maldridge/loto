@@ -364,6 +364,8 @@ loto/
 ## 7. Authentication and authorization
 
 - Humans: webapp sessions (password or a directory mechanism).
+- loto sets no password requirements of its own; it keeps the
+  framework's defaults.
 - A request's holder kind follows its credential: a bearer token or
   client certificate is a machine, a session or password a human.
 - Machines: client certificates, per webapp auth. The target
