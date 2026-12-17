@@ -332,7 +332,12 @@ loto/
     ├── api.go           lock operations: JSON for CLI and machines
     ├── config.go        configuration CRUD, guarded by LOTO:CONFIG
     ├── impact.go        plan-time impact preview, writes nothing
-    └── ui.go            HTML views for humans (deferred)
+    ├── ui.go            HTML UI for humans: nav, login, home
+    ├── ui_locks.go      status board, acquire, release, events
+    ├── ui_config.go     machines / scopes / classes configuration,
+    │                    each write confirmed against its impact
+    └── p2/              Bulma templates: dashboard, acquire, events,
+                         and the configuration pages
 ```
 
 ## 7. Authentication and authorization
