@@ -15,6 +15,10 @@ import (
 	"github.com/the-maldridge/loto"
 )
 
+// insertBatch bounds the rows in one INSERT. Each takes two bound
+// parameters, and databases cap how many a statement may carry.
+const insertBatch = 1000
+
 // RebuildScope recomputes one scope's membership from its selectors.
 // It is called whenever the scope's selectors change or a machine's
 // labels change, inside the same transaction as the change itself, so
@@ -39,7 +43,7 @@ func RebuildScope(ctx context.Context, d *gorm.DB, scope *loto.Scope) error {
 		if len(members) == 0 {
 			return nil
 		}
-		return tx.Create(&members).Error
+		return tx.CreateInBatches(members, insertBatch).Error
 	})
 }
 

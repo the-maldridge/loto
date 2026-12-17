@@ -159,12 +159,21 @@ func tally(d *gorm.DB, scope loto.Scope, members []uint, now time.Time) (api.Sco
 	}
 
 	if len(members) > 0 {
+		// A scope can have more members than a query can bind, while
+		// locks in flight are few: fetch those and filter here.
 		var locks []loto.Lock
-		if err := d.Where("machine_id IN ? AND (expires_at IS NULL OR expires_at > ?)", members, now).
+		if err := d.Where("expires_at IS NULL OR expires_at > ?", now).
 			Find(&locks).Error; err != nil {
 			return imp, err
 		}
+		member := make(map[uint]bool, len(members))
+		for _, id := range members {
+			member[id] = true
+		}
 		for _, l := range locks {
+			if !member[l.MachineID] {
+				continue
+			}
 			if l.Mode.IsWrite() {
 				imp.HeldWrites++
 			} else {
