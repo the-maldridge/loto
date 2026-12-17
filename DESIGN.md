@@ -245,6 +245,8 @@ Decided:
   config-only access: a pipeline or a terraform run holds
   `LOTO:CONFIG` and nothing else — it can reshape policy but cannot
   acquire locks or manage machines.
+- API writes are upserts by name, as a declarative client expects.
+  The UI's "new" forms only create, and refuse a name already in use.
 - The UI form edits only selectors it can express faithfully. Others
   (match expressions, or labels containing the form's punctuation) are
   shown read-only and preserved across edits.

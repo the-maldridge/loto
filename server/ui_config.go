@@ -101,11 +101,11 @@ func machineForm(a *webapp.App, isEdit bool) http.HandlerFunc {
 			}
 			draft = machineDraft{Name: m.Name, Labels: formatLabels(m.Labels)}
 		}
-		renderMachineForm(a, w, r, draft, isEdit, nil, false)
+		renderMachineForm(a, w, r, draft, isEdit, nil, false, "")
 	}
 }
 
-func renderMachineForm(a *webapp.App, w http.ResponseWriter, r *http.Request, draft machineDraft, isEdit bool, impact *api.ImpactReport, hasViolations bool) {
+func renderMachineForm(a *webapp.App, w http.ResponseWriter, r *http.Request, draft machineDraft, isEdit bool, impact *api.ImpactReport, hasViolations bool, problem string) {
 	action := "/config/machines/new"
 	if isEdit {
 		action = "/config/machines/" + draft.Name + "/edit"
@@ -116,6 +116,7 @@ func renderMachineForm(a *webapp.App, w http.ResponseWriter, r *http.Request, dr
 		"action":        action,
 		"impact":        impact,
 		"hasViolations": hasViolations,
+		"problem":       problem,
 	})
 }
 
@@ -127,14 +128,24 @@ func machineSubmit(a *webapp.App, isEdit bool) http.HandlerFunc {
 		}
 		draft.Name = strings.TrimSpace(draft.Name)
 		if draft.Name == "" {
-			renderMachineForm(a, w, r, draft, isEdit, nil, false)
+			renderMachineForm(a, w, r, draft, isEdit, nil, false, "")
 			return
 		}
 		labels, err := parseLabels(draft.Labels)
 		if err != nil {
-			a.Flash(w, auth.FlashError, err.Error())
-			renderMachineForm(a, w, r, draft, isEdit, nil, false)
+			renderMachineForm(a, w, r, draft, isEdit, nil, false, err.Error())
 			return
+		}
+		if !isEdit {
+			taken, err := nameTaken(a, &loto.Machine{}, draft.Name)
+			if err != nil {
+				a.Fail(w, r, http.StatusInternalServerError, err)
+				return
+			}
+			if taken {
+				renderMachineForm(a, w, r, draft, isEdit, nil, false, errExists{"machine", draft.Name}.Error())
+				return
+			}
 		}
 
 		// The proposal is evaluated before anything is written, and the
@@ -151,11 +162,11 @@ func machineSubmit(a *webapp.App, isEdit bool) http.HandlerFunc {
 			return
 		}
 		if r.FormValue("confirm") != "true" {
-			renderMachineForm(a, w, r, draft, isEdit, &report, countViolations(report) > 0)
+			renderMachineForm(a, w, r, draft, isEdit, &report, countViolations(report) > 0, "")
 			return
 		}
 
-		if err := saveMachine(a, r.Context(), draft.Name, labels); err != nil {
+		if err := saveMachine(a, r.Context(), draft.Name, labels, !isEdit); err != nil {
 			a.Fail(w, r, http.StatusInternalServerError, err)
 			return
 		}
@@ -180,7 +191,7 @@ func machineDelete(a *webapp.App) http.HandlerFunc {
 // saveMachine creates or updates a machine and rebuilds every scope's
 // membership for it in one transaction, the same invariant the JSON API
 // keeps: the membership cache is never stale between transactions.
-func saveMachine(a *webapp.App, ctx context.Context, name string, labels loto.Labels) error {
+func saveMachine(a *webapp.App, ctx context.Context, name string, labels loto.Labels, create bool) error {
 	return a.DB.Raw().Transaction(func(tx *gorm.DB) error {
 		var m loto.Machine
 		err := tx.Where("name = ?", name).First(&m).Error
@@ -192,6 +203,8 @@ func saveMachine(a *webapp.App, ctx context.Context, name string, labels loto.La
 			}
 		case err != nil:
 			return err
+		case create:
+			return errExists{"machine", name}
 		default:
 			m.Labels = labels
 			if err := tx.Save(&m).Error; err != nil {
@@ -285,11 +298,11 @@ func scopeForm(a *webapp.App, isEdit bool) http.HandlerFunc {
 				SelectorsLocked: !formEditable(s.Selectors),
 			}
 		}
-		renderScopeForm(a, w, r, draft, isEdit, nil, false)
+		renderScopeForm(a, w, r, draft, isEdit, nil, false, "")
 	}
 }
 
-func renderScopeForm(a *webapp.App, w http.ResponseWriter, r *http.Request, draft scopeDraft, isEdit bool, impact *api.ImpactReport, hasViolations bool) {
+func renderScopeForm(a *webapp.App, w http.ResponseWriter, r *http.Request, draft scopeDraft, isEdit bool, impact *api.ImpactReport, hasViolations bool, problem string) {
 	action := "/config/scopes/new"
 	if isEdit {
 		action = "/config/scopes/" + draft.Name + "/edit"
@@ -300,6 +313,7 @@ func renderScopeForm(a *webapp.App, w http.ResponseWriter, r *http.Request, draf
 		"action":        action,
 		"impact":        impact,
 		"hasViolations": hasViolations,
+		"problem":       problem,
 	})
 }
 
@@ -316,20 +330,18 @@ func scopeSubmit(a *webapp.App, isEdit bool) http.HandlerFunc {
 		}
 		draft.Name = strings.TrimSpace(draft.Name)
 		if draft.Name == "" {
-			renderScopeForm(a, w, r, draft, isEdit, nil, false)
+			renderScopeForm(a, w, r, draft, isEdit, nil, false, "")
 			return
 		}
 
 		writeLimit, err := parseLimit(draft.WriteLimit)
 		if err != nil {
-			a.Flash(w, auth.FlashError, "write limit: "+err.Error())
-			renderScopeForm(a, w, r, draft, isEdit, nil, false)
+			renderScopeForm(a, w, r, draft, isEdit, nil, false, "write limit: "+err.Error())
 			return
 		}
 		readLimit, err := parseLimit(draft.ReadLimit)
 		if err != nil {
-			a.Flash(w, auth.FlashError, "read limit: "+err.Error())
-			renderScopeForm(a, w, r, draft, isEdit, nil, false)
+			renderScopeForm(a, w, r, draft, isEdit, nil, false, "read limit: "+err.Error())
 			return
 		}
 
@@ -348,6 +360,9 @@ func scopeSubmit(a *webapp.App, isEdit bool) http.HandlerFunc {
 		case err != nil:
 			a.Fail(w, r, http.StatusInternalServerError, err)
 			return
+		case !isEdit:
+			renderScopeForm(a, w, r, draft, isEdit, nil, false, errExists{"scope", draft.Name}.Error())
+			return
 		}
 
 		var selectors loto.SelectorList
@@ -356,8 +371,7 @@ func scopeSubmit(a *webapp.App, isEdit bool) http.HandlerFunc {
 			draft.Selectors = selectorsText(selectors)
 			draft.SelectorsLocked = true
 		} else if selectors, err = parseSelectors(draft.Selectors); err != nil {
-			a.Flash(w, auth.FlashError, err.Error())
-			renderScopeForm(a, w, r, draft, isEdit, nil, false)
+			renderScopeForm(a, w, r, draft, isEdit, nil, false, err.Error())
 			return
 		}
 
@@ -375,11 +389,11 @@ func scopeSubmit(a *webapp.App, isEdit bool) http.HandlerFunc {
 			return
 		}
 		if r.FormValue("confirm") != "true" {
-			renderScopeForm(a, w, r, draft, isEdit, &report, countViolations(report) > 0)
+			renderScopeForm(a, w, r, draft, isEdit, &report, countViolations(report) > 0, "")
 			return
 		}
 
-		if err := saveScope(a, r.Context(), proposed); err != nil {
+		if err := saveScope(a, r.Context(), proposed, !isEdit); err != nil {
 			a.Fail(w, r, http.StatusInternalServerError, err)
 			return
 		}
@@ -401,7 +415,7 @@ func scopeDelete(a *webapp.App) http.HandlerFunc {
 	}
 }
 
-func saveScope(a *webapp.App, ctx context.Context, p api.ScopeParams) error {
+func saveScope(a *webapp.App, ctx context.Context, p api.ScopeParams, create bool) error {
 	scope := loto.Scope{
 		Name:        p.Name,
 		Selectors:   p.Selectors,
@@ -420,6 +434,8 @@ func saveScope(a *webapp.App, ctx context.Context, p api.ScopeParams) error {
 			}
 		case err != nil:
 			return err
+		case create:
+			return errExists{"scope", scope.Name}
 		default:
 			scope.ID = existing.ID
 			scope.CreatedAt = existing.CreatedAt
@@ -495,19 +511,20 @@ func classForm(a *webapp.App, isEdit bool) http.HandlerFunc {
 			}
 			draft = classDraft{Name: c.Name, Description: c.Description}
 		}
-		renderClassForm(a, w, r, draft, isEdit)
+		renderClassForm(a, w, r, draft, isEdit, "")
 	}
 }
 
-func renderClassForm(a *webapp.App, w http.ResponseWriter, r *http.Request, draft classDraft, isEdit bool) {
+func renderClassForm(a *webapp.App, w http.ResponseWriter, r *http.Request, draft classDraft, isEdit bool, problem string) {
 	action := "/config/classes/new"
 	if isEdit {
 		action = "/config/classes/" + draft.Name + "/edit"
 	}
 	a.View(w, r, "@loto/config_class_form.p2", webapp.Context{
-		"draft":  draft,
-		"isEdit": isEdit,
-		"action": action,
+		"draft":   draft,
+		"isEdit":  isEdit,
+		"action":  action,
+		"problem": problem,
 	})
 }
 
@@ -519,10 +536,15 @@ func classSubmit(a *webapp.App, isEdit bool) http.HandlerFunc {
 		}
 		draft.Name = strings.TrimSpace(draft.Name)
 		if draft.Name == "" {
-			renderClassForm(a, w, r, draft, isEdit)
+			renderClassForm(a, w, r, draft, isEdit, "")
 			return
 		}
-		if err := saveClass(a, draft.Name, draft.Description); err != nil {
+		if err := saveClass(a, draft.Name, draft.Description, !isEdit); err != nil {
+			var exists errExists
+			if errors.As(err, &exists) {
+				renderClassForm(a, w, r, draft, isEdit, exists.Error())
+				return
+			}
 			a.Fail(w, r, http.StatusInternalServerError, err)
 			return
 		}
@@ -544,7 +566,7 @@ func classDelete(a *webapp.App) http.HandlerFunc {
 	}
 }
 
-func saveClass(a *webapp.App, name, description string) error {
+func saveClass(a *webapp.App, name, description string, create bool) error {
 	return a.DB.Raw().Transaction(func(tx *gorm.DB) error {
 		var existing loto.WorkClass
 		err := tx.Where("name = ?", name).First(&existing).Error
@@ -553,6 +575,8 @@ func saveClass(a *webapp.App, name, description string) error {
 			return tx.Create(&loto.WorkClass{Name: name, Description: description}).Error
 		case err != nil:
 			return err
+		case create:
+			return errExists{"work class", name}
 		default:
 			existing.Description = description
 			return tx.Save(&existing).Error
@@ -577,6 +601,22 @@ func deleteClassRow(a *webapp.App, name string) error {
 		}
 		return tx.Delete(&c).Error
 	})
+}
+
+// errExists reports a "new" form naming something already there.
+type errExists struct {
+	what, name string
+}
+
+func (e errExists) Error() string {
+	return "a " + e.what + " named " + strconv.Quote(e.name) + " already exists; edit it instead"
+}
+
+// nameTaken reports whether a row of model's table has the name.
+func nameTaken(a *webapp.App, model any, name string) (bool, error) {
+	var n int64
+	err := a.DB.Raw().Model(model).Where("name = ?", name).Count(&n).Error
+	return n > 0, err
 }
 
 //

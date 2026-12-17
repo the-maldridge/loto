@@ -6,6 +6,12 @@
 <h1 class="title">{% if isEdit %}Edit machine{% else %}New machine{% endif %}</h1>
 <p class="subtitle is-size-7 has-text-grey">Labels are the input to every selector. A label change rebuilds scope membership and can re-posture locks that are already held, so the change is confirmed against its impact before it is written.</p>
 
+{% if problem %}
+<article class="message is-danger">
+  <div class="message-body">{{ problem }}</div>
+</article>
+{% endif %}
+
 {% if impact %}
 {# Confirmation state: the impact is shown and the fields are carried as hidden inputs, so what is confirmed is exactly what is committed. #}
 <article class="message {% if hasViolations %}is-warning{% else %}is-info{% endif %}">

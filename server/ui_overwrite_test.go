@@ -79,3 +79,53 @@ func TestUIScopeEditKeepsUnrepresentableSelectors(t *testing.T) {
 		})
 	}
 }
+
+// The "new" forms create; they must never replace what already exists,
+// on either the preview or the confirming submission.
+func TestUINewRefusesExisting(t *testing.T) {
+	a := configApp(t)
+	seedScopeRow(t, a, loto.Scope{
+		Name:        "prod",
+		Selectors:   loto.SelectorList{{MatchLabels: map[string]string{"env": "prod"}}},
+		WriteLimit:  &loto.LimitValue{Value: 1},
+		ClassLimits: []loto.ClassLimit{{Class: "firmware", Max: loto.LimitValue{Value: 1}}},
+	})
+	if err := a.DB.Create(&loto.WorkClass{Name: "firmware", Description: "original"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	before := loadScope(t, a, "prod")
+
+	for _, tc := range []struct {
+		path string
+		form url.Values
+	}{
+		{"/config/scopes/new", url.Values{"name": {"prod"}, "selectors": {"*"}}},
+		{"/config/machines/new", url.Values{"name": {"pump-1"}, "labels": {"env=dev"}}},
+		{"/config/classes/new", url.Values{"name": {"firmware"}, "description": {"replaced"}}},
+	} {
+		for _, confirm := range []string{"", "true"} {
+			tc.form.Set("confirm", confirm)
+			resp := a.PostFormValues(tc.path, tc.form)
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("%s confirm=%q: got %d, want 200", tc.path, confirm, resp.StatusCode)
+			}
+			if body := webapptest.Body(t, resp); !strings.Contains(body, "already exists") {
+				t.Errorf("%s confirm=%q: page does not say the name is taken", tc.path, confirm)
+			}
+		}
+	}
+
+	if after := loadScope(t, a, "prod"); !reflect.DeepEqual(after, before) {
+		t.Errorf("scope changed: got %+v, want %+v", after, before)
+	}
+	var m loto.Machine
+	a.DB.Where("name = ?", "pump-1").First(&m)
+	if m.Labels["env"] != "prod" {
+		t.Errorf("machine labels changed: %+v", m.Labels)
+	}
+	var c loto.WorkClass
+	a.DB.Where("name = ?", "firmware").First(&c)
+	if c.Description != "original" {
+		t.Errorf("class description changed: %q", c.Description)
+	}
+}

@@ -6,6 +6,12 @@
 <h1 class="title">{% if isEdit %}Edit work class{% else %}New work class{% endif %}</h1>
 <p class="subtitle is-size-7 has-text-grey">A work class names the kind of work a lock stands for. Renaming or removing one that held locks is refused; the locks would outlive the thing they name.</p>
 
+{% if problem %}
+<article class="message is-danger">
+  <div class="message-body">{{ problem }}</div>
+</article>
+{% endif %}
+
 <form method="post" action="{{ action }}">
   {{ csrfInput }}
 

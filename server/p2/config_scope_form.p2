@@ -6,6 +6,12 @@
 <h1 class="title">{% if isEdit %}Edit scope{% else %}New scope{% endif %}</h1>
 <p class="subtitle is-size-7 has-text-grey">A scope's selectors decide its membership and its limits bound the work in flight across it. Both are re-posture on locks that are already held, so the change is confirmed against its impact before it is written.</p>
 
+{% if problem %}
+<article class="message is-danger">
+  <div class="message-body">{{ problem }}</div>
+</article>
+{% endif %}
+
 {% if impact %}
 <article class="message {% if hasViolations %}is-warning{% else %}is-info{% endif %}">
   <div class="message-header">
