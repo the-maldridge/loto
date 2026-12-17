@@ -1,0 +1,50 @@
+{% extends "@core/base.p2" %}
+
+{% block title %}Work classes · {{ siteTitle|default:"loto" }}{% endblock %}
+
+{% block content %}
+<div class="level">
+  <div class="level-left">
+    <div>
+      <h1 class="title">Work classes</h1>
+      <p class="subtitle is-size-7 has-text-grey">Names for the kind of work a lock stands for. Scopes may set a stricter sub-limit per class.</p>
+    </div>
+  </div>
+  <div class="level-right">
+    <a class="button is-primary" href="/config/classes/new">Add work class</a>
+  </div>
+</div>
+
+{% if classes %}
+<div class="table-container">
+  <table class="table is-fullwidth is-hoverable is-striped">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Description</th>
+        <th class="has-text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in classes %}
+      <tr>
+        <td><strong>{{ c.Name }}</strong></td>
+        <td>{{ c.Description }}</td>
+        <td class="has-text-right">
+          <a class="button is-small" href="/config/classes/{{ c.Name }}/edit">Edit</a>
+          <form method="post" action="/config/classes/{{ c.Name }}/delete" class="is-inline">
+            {{ csrfInput }}
+            <button class="button is-small is-danger" type="submit">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<article class="message is-light">
+  <div class="message-body">No work classes yet. Add one to give locks a kind a scope can budget against.</div>
+</article>
+{% endif %}
+{% endblock %}

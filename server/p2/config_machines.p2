@@ -1,0 +1,50 @@
+{% extends "@core/base.p2" %}
+
+{% block title %}Machines · {{ siteTitle|default:"loto" }}{% endblock %}
+
+{% block content %}
+<div class="level">
+  <div class="level-left">
+    <div>
+      <h1 class="title">Machines</h1>
+      <p class="subtitle is-size-7 has-text-grey">The units of access control. Labels are the input every selector matches against; changing one rebuilds scope membership.</p>
+    </div>
+  </div>
+  <div class="level-right">
+    <a class="button is-primary" href="/config/machines/new">Add machine</a>
+  </div>
+</div>
+
+{% if machines %}
+<div class="table-container">
+  <table class="table is-fullwidth is-hoverable is-striped">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Labels</th>
+        <th class="has-text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in machines %}
+      <tr>
+        <td><strong>{{ m.Name }}</strong></td>
+        <td>{% if m.Labels %}<pre class="is-size-7">{{ m.Labels }}</pre>{% else %}<span class="has-text-grey">none</span>{% endif %}</td>
+        <td class="has-text-right">
+          <a class="button is-small" href="/config/machines/{{ m.Name }}/edit">Edit</a>
+          <form method="post" action="/config/machines/{{ m.Name }}/delete" class="is-inline">
+            {{ csrfInput }}
+            <button class="button is-small is-danger" type="submit">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<article class="message is-light">
+  <div class="message-body">No machines yet. Add the first one, or let your automation provision them through the API.</div>
+</article>
+{% endif %}
+{% endblock %}

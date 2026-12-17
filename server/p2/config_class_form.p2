@@ -1,0 +1,40 @@
+{% extends "@core/base.p2" %}
+
+{% block title %}{% if isEdit %}Edit{% else %}New{% endif %} work class · {{ siteTitle|default:"loto" }}{% endblock %}
+
+{% block content %}
+<h1 class="title">{% if isEdit %}Edit work class{% else %}New work class{% endif %}</h1>
+<p class="subtitle is-size-7 has-text-grey">A work class names the kind of work a lock stands for. Renaming or removing one that held locks is refused; the locks would outlive the thing they name.</p>
+
+<form method="post" action="{{ action }}">
+  {{ csrfInput }}
+
+  <div class="field">
+    <label class="label" for="name">Name</label>
+    <div class="control">
+      {% if isEdit %}
+      <input class="input" id="name" type="text" value="{{ draft.Name }}" readonly>
+      <p class="help">A work class's name is referenced by locks and scope limits; edit the description instead.</p>
+      {% else %}
+      <input class="input" id="name" type="text" name="name" value="{{ draft.Name }}" placeholder="e.g. firmware" required>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="field">
+    <label class="label" for="description">Description</label>
+    <div class="control">
+      <input class="input" id="description" type="text" name="description" value="{{ draft.Description }}" placeholder="what this kind of work is">
+    </div>
+  </div>
+
+  <div class="field is-grouped">
+    <div class="control">
+      <button class="button is-primary" type="submit">Save</button>
+    </div>
+    <div class="control">
+      <a class="button" href="/config/classes">Cancel</a>
+    </div>
+  </div>
+</form>
+{% endblock %}

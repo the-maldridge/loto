@@ -1,0 +1,64 @@
+{% extends "@core/base.p2" %}
+
+{% block title %}Locks · {{ siteTitle|default:"loto" }}{% endblock %}
+
+{% block content %}
+<div class="level">
+  <div class="level-left">
+    <div>
+      <h1 class="title">Held locks</h1>
+      <p class="subtitle is-size-7 has-text-grey">What is locked right now. Held-ness is derived from the clock, so an expired lock stops counting the moment its TTL passes.</p>
+    </div>
+  </div>
+  <div class="level-right">
+    {% if can("LOTO:LOCK") %}
+    <a class="button is-primary" href="/acquire">Acquire a lock</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if locks %}
+<div class="table-container">
+  <table class="table is-fullwidth is-hoverable is-striped">
+    <thead>
+      <tr>
+        <th>Machine</th>
+        <th>Holder</th>
+        <th>Mode</th>
+        <th>Class</th>
+        <th>Reason</th>
+        <th>Acquired</th>
+        <th>Expires</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in locks %}
+      <tr>
+        <td><strong>{{ row.Machine }}</strong></td>
+        <td>{{ row.Holder }} <span class="tag is-light">{{ row.HolderKind }}</span></td>
+        <td><span class="tag is-info is-light">{{ row.Mode }}</span></td>
+        <td>{{ row.WorkClass }}</td>
+        <td>{{ row.Reason }}</td>
+        <td class="is-size-7">{{ row.AcquiredAt }}</td>
+        <td class="is-size-7">{{ row.ExpiresAt }}</td>
+        <td class="has-text-right">
+          {% if row.CanRelease %}
+          <form method="post" action="/locks/{{ row.ID }}/release" class="is-inline">
+            {{ csrfInput }}
+            <input type="hidden" name="any" value="{{ row.ReleaseAny }}">
+            <button class="button is-small is-danger" type="submit">Release</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<article class="message is-light">
+  <div class="message-body">No locks are held. The fleet is clear.</div>
+</article>
+{% endif %}
+{% endblock %}

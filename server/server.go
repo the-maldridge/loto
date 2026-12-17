@@ -18,6 +18,11 @@ import (
 	"github.com/the-maldridge/webapp/auth"
 	"github.com/the-maldridge/webapp/db"
 
+	// The Bulma theme is imported for its registration only. Without this
+	// line WithTheme("bulma") and LOTO_THEME=bulma are a startup error listing
+	// the themes that do exist; the import is the whole of installing it.
+	_ "github.com/the-maldridge/webapp-bulma"
+
 	"github.com/the-maldridge/loto"
 	"github.com/the-maldridge/loto/core"
 )
@@ -56,6 +61,8 @@ func New(opts ...webapp.Option) (*webapp.App, *core.Engine, error) {
 	defaults := []webapp.Option{
 		webapp.WithEnvPrefix("LOTO"),
 		webapp.WithSiteTitle("loto"),
+		webapp.WithTheme("bulma"),
+		webapp.WithTemplates("loto", templateFS),
 		webapp.WithDBOptions(db.WithAutoMigrate(loto.Models...)),
 	}
 	a, err := webapp.New(append(defaults, opts...)...)
@@ -74,6 +81,7 @@ func New(opts ...webapp.Option) (*webapp.App, *core.Engine, error) {
 
 	e := core.New(a.DB.Raw())
 	Register(a, e)
+	registerUI(a, e)
 	return a, e, nil
 }
 

@@ -1,0 +1,94 @@
+{% extends "@core/base.p2" %}
+
+{% block title %}Acquire · {{ siteTitle|default:"loto" }}{% endblock %}
+
+{% block content %}
+<h1 class="title">Acquire a lock</h1>
+<p class="subtitle is-size-7 has-text-grey">One request locks every machine named here or none of them. A refusal lists everything wrong in a single report.</p>
+
+{% if refusals %}
+<article class="message is-danger">
+  <div class="message-header"><p>Acquisition refused</p></div>
+  <div class="message-body">
+    <ul>
+      {% for ref in refusals %}
+      <li>
+        {% if ref.Machine %}<strong>{{ ref.Machine }}</strong>{% endif %}
+        {% if ref.Scope %}<span class="tag is-light">{{ ref.Scope }}</span>{% endif %}
+        {{ ref.Reason }}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</article>
+{% endif %}
+
+<form method="post" action="/acquire">
+  {{ csrfInput }}
+
+  <div class="field">
+    <label class="label" for="machines">Machines</label>
+    <div class="control">
+      <textarea class="textarea" id="machines" name="machines" rows="4" placeholder="one machine name per line">{{ draft.Machines }}</textarea>
+    </div>
+    <p class="help">Every name must exist. List the machines you need to lock, one per line.</p>
+  </div>
+
+  <div class="field">
+    <label class="label" for="mode">Mode</label>
+    <div class="control">
+      <div class="select">
+        <select id="mode" name="mode">
+          <option value="read" {% if draft.Mode == "read" %}selected{% endif %}>read — advisory, coexists with everything</option>
+          <option value="write" {% if draft.Mode == "write" %}selected{% endif %}>write — exclusive against other writes</option>
+          <option value="write_exclusive" {% if draft.Mode == "write_exclusive" %}selected{% endif %}>write_exclusive — takes and holds the machine alone</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="field">
+    <label class="label" for="workClass">Work class</label>
+    <div class="control">
+      <div class="select">
+        <select id="workClass" name="workClass">
+          <option value="">(none)</option>
+          {% for c in workClasses %}
+          <option value="{{ c }}" {% if draft.WorkClass == c %}selected{% endif %}>{{ c }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <p class="help">Applies to write locks; read locks carry no class.</p>
+  </div>
+
+  <div class="field">
+    <label class="label" for="reason">Reason</label>
+    <div class="control">
+      <input class="input" id="reason" type="text" name="reason" value="{{ draft.Reason }}" placeholder="why this work needs the machine">
+    </div>
+    <p class="help">Required. It is recorded on the lock and in the audit trail.</p>
+  </div>
+
+  {% if canForce %}
+  <div class="field">
+    <div class="control">
+      <label class="checkbox">
+        <input type="checkbox" name="force" {% if draft.Force %}checked{% endif %}>
+        Force — skip limits and compatibility, cancelling conflicting locks
+      </label>
+    </div>
+    <p class="help">Requires LOTO:FORCE. A bolt cutter does not wait for anyone's opinion.</p>
+  </div>
+  {% endif %}
+
+  <div class="field is-grouped">
+    <div class="control">
+      <button class="button is-primary" type="submit">Acquire</button>
+    </div>
+    <div class="control">
+      <a class="button" href="/locks">Cancel</a>
+    </div>
+  </div>
+</form>
+{% endblock %}

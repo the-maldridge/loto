@@ -1,0 +1,119 @@
+{% extends "@core/base.p2" %}
+
+{% block title %}{% if isEdit %}Edit{% else %}New{% endif %} scope · {{ siteTitle|default:"loto" }}{% endblock %}
+
+{% block content %}
+<h1 class="title">{% if isEdit %}Edit scope{% else %}New scope{% endif %}</h1>
+<p class="subtitle is-size-7 has-text-grey">A scope's selectors decide its membership and its limits bound the work in flight across it. Both are re-posture on locks that are already held, so the change is confirmed against its impact before it is written.</p>
+
+{% if impact %}
+<article class="message {% if hasViolations %}is-warning{% else %}is-info{% endif %}">
+  <div class="message-header">
+    <p>{% if hasViolations %}This change would create violations{% else %}Impact of this change{% endif %}</p>
+  </div>
+  <div class="message-body">
+    <div class="table-container">
+      <table class="table is-fullwidth is-striped">
+        <thead>
+          <tr><th>Scope</th><th>Population</th><th>Held writes</th><th>Held reads</th><th>Write limit</th><th>Read limit</th></tr>
+        </thead>
+        <tbody>
+          {% for s in impact.Scopes %}
+          <tr>
+            <td><strong>{{ s.Scope }}</strong></td>
+            <td>{{ s.Population }}</td>
+            <td>{{ s.HeldWrites }}</td>
+            <td>{{ s.HeldReads }}</td>
+            <td>{{ s.WriteLimit }}</td>
+            <td>{{ s.ReadLimit }}</td>
+          </tr>
+          {% for v in s.Violations %}
+          <tr><td colspan="6" class="has-text-danger">{{ v }}</td></tr>
+          {% endfor %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if hasViolations %}
+    <p class="has-text-danger"><strong>Committing will leave the violations above in force. Held locks are never evicted by a configuration change.</strong></p>
+    {% endif %}
+  </div>
+</article>
+
+<form method="post" action="{{ action }}">
+  {{ csrfInput }}
+  <input type="hidden" name="confirm" value="true">
+  <input type="hidden" name="name" value="{{ draft.Name }}">
+  <input type="hidden" name="selectors" value="{{ draft.Selectors }}">
+  <input type="hidden" name="writeLimit" value="{{ draft.WriteLimit }}">
+  <input type="hidden" name="readLimit" value="{{ draft.ReadLimit }}">
+  <div class="field is-grouped">
+    <div class="control">
+      <button class="button {% if hasViolations %}is-danger{% else %}is-primary{% endif %}" type="submit">Confirm and save</button>
+    </div>
+    <div class="control">
+      <a class="button" href="{{ action }}">Back</a>
+    </div>
+  </div>
+</form>
+
+{% else %}
+<form method="post" action="{{ action }}">
+  {{ csrfInput }}
+
+  <div class="field">
+    <label class="label" for="name">Name</label>
+    <div class="control">
+      {% if isEdit %}
+      <input class="input" id="name" type="text" value="{{ draft.Name }}" readonly>
+      <p class="help">A scope's name is its identity; edit its selectors and limits instead.</p>
+      {% else %}
+      <input class="input" id="name" type="text" name="name" value="{{ draft.Name }}" placeholder="e.g. app_prod" required>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="field">
+    <label class="label" for="selectors">Selectors</label>
+    <div class="control">
+      <textarea class="textarea" id="selectors" name="selectors" rows="5" placeholder="one selector per line">{{ draft.Selectors }}</textarea>
+    </div>
+    <p class="help">
+      One selector per line; a machine is a member if <em>any</em> selector matches it. Each line is a comma-separated list of
+      <code>key=value</code> pairs. A bare <code>*</code> is the selector that matches every machine. A scope whose selectors
+      match nothing <strong>refuses locks</strong> — an empty match is treated as a misconfiguration, not as freedom.
+    </p>
+  </div>
+
+  <div class="columns">
+    <div class="column">
+      <div class="field">
+        <label class="label" for="writeLimit">Write limit</label>
+        <div class="control">
+          <input class="input" id="writeLimit" type="text" name="writeLimit" value="{{ draft.WriteLimit }}" placeholder="e.g. 3 or 25%">
+        </div>
+        <p class="help">Cap on concurrent write locks across the scope, as a count or a percentage of its population. Empty means no cap.</p>
+      </div>
+    </div>
+    <div class="column">
+      <div class="field">
+        <label class="label" for="readLimit">Read limit</label>
+        <div class="control">
+          <input class="input" id="readLimit" type="text" name="readLimit" value="{{ draft.ReadLimit }}" placeholder="e.g. 10 or 50%">
+        </div>
+        <p class="help">Cap on concurrent read locks. Empty means no cap.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="field is-grouped">
+    <div class="control">
+      <button class="button is-primary" type="submit">Save</button>
+    </div>
+    <div class="control">
+      <a class="button" href="/config/scopes">Cancel</a>
+    </div>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

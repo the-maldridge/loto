@@ -1,0 +1,98 @@
+{% extends "@core/base.p2" %}
+
+{% block title %}{% if isEdit %}Edit{% else %}New{% endif %} machine · {{ siteTitle|default:"loto" }}{% endblock %}
+
+{% block content %}
+<h1 class="title">{% if isEdit %}Edit machine{% else %}New machine{% endif %}</h1>
+<p class="subtitle is-size-7 has-text-grey">Labels are the input to every selector. A label change rebuilds scope membership and can re-posture locks that are already held, so the change is confirmed against its impact before it is written.</p>
+
+{% if impact %}
+{# Confirmation state: the impact is shown and the fields are carried as hidden inputs, so what is confirmed is exactly what is committed. #}
+<article class="message {% if hasViolations %}is-warning{% else %}is-info{% endif %}">
+  <div class="message-header">
+    <p>{% if hasViolations %}This change would create violations{% else %}Impact of this change{% endif %}</p>
+  </div>
+  <div class="message-body">
+    {% if impact.Scopes %}
+    <div class="table-container">
+      <table class="table is-fullwidth is-striped">
+        <thead>
+          <tr><th>Scope</th><th>Population</th><th>Held writes</th><th>Held reads</th><th>Write limit</th><th>Read limit</th></tr>
+        </thead>
+        <tbody>
+          {% for s in impact.Scopes %}
+          <tr>
+            <td><strong>{{ s.Scope }}</strong></td>
+            <td>{{ s.Population }}</td>
+            <td>{{ s.HeldWrites }}</td>
+            <td>{{ s.HeldReads }}</td>
+            <td>{{ s.WriteLimit }}</td>
+            <td>{{ s.ReadLimit }}</td>
+          </tr>
+          {% for v in s.Violations %}
+          <tr><td colspan="6" class="has-text-danger">{{ v }}</td></tr>
+          {% endfor %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p>This change touches no scope that currently holds locks.</p>
+    {% endif %}
+    {% if hasViolations %}
+    <p class="has-text-danger"><strong>Committing will leave the violations above in force. Held locks are never evicted by a configuration change.</strong></p>
+    {% endif %}
+  </div>
+</article>
+
+<form method="post" action="{{ action }}">
+  {{ csrfInput }}
+  <input type="hidden" name="confirm" value="true">
+  <input type="hidden" name="name" value="{{ draft.Name }}">
+  <input type="hidden" name="labels" value="{{ draft.Labels }}">
+  <div class="field is-grouped">
+    <div class="control">
+      <button class="button {% if hasViolations %}is-danger{% else %}is-primary{% endif %}" type="submit">Confirm and save</button>
+    </div>
+    <div class="control">
+      <a class="button" href="{{ action }}">Back</a>
+    </div>
+  </div>
+</form>
+
+{% else %}
+{# Editing state: the fields are live, and the first submission computes the impact above. #}
+<form method="post" action="{{ action }}">
+  {{ csrfInput }}
+
+  <div class="field">
+    <label class="label" for="name">Name</label>
+    <div class="control">
+      {% if isEdit %}
+      <input class="input" id="name" type="text" value="{{ draft.Name }}" readonly>
+      <p class="help">A machine's name is its identity; change labels instead.</p>
+      {% else %}
+      <input class="input" id="name" type="text" name="name" value="{{ draft.Name }}" placeholder="e.g. pump-1" required>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="field">
+    <label class="label" for="labels">Labels</label>
+    <div class="control">
+      <textarea class="textarea" id="labels" name="labels" rows="6" placeholder="one key=value per line">{{ draft.Labels }}</textarea>
+    </div>
+    <p class="help">One <code>key=value</code> per line. Selectors match on these; a machine with no labels matches only selectors that ask nothing.</p>
+  </div>
+
+  <div class="field is-grouped">
+    <div class="control">
+      <button class="button is-primary" type="submit">Save</button>
+    </div>
+    <div class="control">
+      <a class="button" href="/config/machines">Cancel</a>
+    </div>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

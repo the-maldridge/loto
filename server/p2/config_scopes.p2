@@ -1,0 +1,54 @@
+{% extends "@core/base.p2" %}
+
+{% block title %}Scopes · {{ siteTitle|default:"loto" }}{% endblock %}
+
+{% block content %}
+<div class="level">
+  <div class="level-left">
+    <div>
+      <h1 class="title">Scopes</h1>
+      <p class="subtitle is-size-7 has-text-grey">Named sets of machines that share a blast radius. A scope carries limits on how much work may be in flight across its membership.</p>
+    </div>
+  </div>
+  <div class="level-right">
+    <a class="button is-primary" href="/config/scopes/new">Add scope</a>
+  </div>
+</div>
+
+{% if scopes %}
+<div class="table-container">
+  <table class="table is-fullwidth is-hoverable is-striped">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Selectors</th>
+        <th>Write limit</th>
+        <th>Read limit</th>
+        <th class="has-text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in scopes %}
+      <tr>
+        <td><strong>{{ s.Name }}</strong></td>
+        <td>{% if s.Selectors %}<pre class="is-size-7">{{ s.Selectors }}</pre>{% else %}<span class="tag is-danger">matches nothing</span>{% endif %}</td>
+        <td>{{ s.WriteLimit|default:"—" }}</td>
+        <td>{{ s.ReadLimit|default:"—" }}</td>
+        <td class="has-text-right">
+          <a class="button is-small" href="/config/scopes/{{ s.Name }}/edit">Edit</a>
+          <form method="post" action="/config/scopes/{{ s.Name }}/delete" class="is-inline">
+            {{ csrfInput }}
+            <button class="button is-small is-danger" type="submit">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<article class="message is-light">
+  <div class="message-body">No scopes yet. A fleet without scopes has no limits; add one to bound in-flight work.</div>
+</article>
+{% endif %}
+{% endblock %}

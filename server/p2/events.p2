@@ -1,0 +1,47 @@
+{% extends "@core/base.p2" %}
+
+{% block title %}Events · {{ siteTitle|default:"loto" }}{% endblock %}
+
+{% block content %}
+<h1 class="title">Audit log</h1>
+<p class="subtitle is-size-7 has-text-grey">Every lock transition, newest first. The trail is append-only; a lock row is gone once released, but its history stays here.</p>
+
+{% if filter %}
+<article class="message is-warning">
+  <div class="message-body">{{ filter }}</div>
+</article>
+{% endif %}
+
+{% if events %}
+<div class="table-container">
+  <table class="table is-fullwidth is-hoverable is-striped">
+    <thead>
+      <tr>
+        <th>When</th>
+        <th>Action</th>
+        <th>Machine</th>
+        <th>Lock</th>
+        <th>Actor</th>
+        <th>Detail</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for ev in events %}
+      <tr>
+        <td class="is-size-7">{{ ev.At }}</td>
+        <td><span class="tag is-light">{{ ev.Action }}</span></td>
+        <td><strong>{{ ev.Machine }}</strong></td>
+        <td class="is-size-7">{{ ev.LockID }}</td>
+        <td>{{ ev.Actor }}</td>
+        <td class="is-size-7">{{ ev.Detail }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<article class="message is-light">
+  <div class="message-body">No events recorded yet.</div>
+</article>
+{% endif %}
+{% endblock %}
