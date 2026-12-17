@@ -109,7 +109,7 @@ func New(opts ...webapp.Option) (*webapp.App, *core.Engine, error) {
 //
 // A token mechanism is installed when a token file is configured, so
 // automation can hold a bearer token and be a machine holder. Without
-// one, every authenticated caller is a human.
+// one, bearer tokens are only those issued from the database.
 func installAuth(a *webapp.App) error {
 	opts := []auth.Option{
 		auth.WithLogger(slog.Default()),
@@ -191,21 +191,20 @@ func Register(a *webapp.App, e *core.Engine) {
 }
 
 // holderOf returns the request's identity and what kind of holder it
-// is. Token-authenticated callers are machines: automation holds a
-// token, a human holds a session. Everything else is a human.
+// is. A bearer token or a client certificate is what a program carries,
+// so it makes a machine; a session or a password makes a human. The
+// decision rests on how this request authenticated, never on the
+// mechanism's name: the built-in database backend serves both passwords
+// and tokens under one.
 func holderOf(a *webapp.App, r *http.Request) (string, loto.HolderKind, error) {
 	identity, err := auth.MustIdentity(r)
 	if err != nil {
 		return "", "", err
 	}
-	user, ok := auth.UserFrom(r)
-	if ok {
-		if svc := a.AuthService(); svc != nil {
-			for _, name := range svc.TokenMechanisms() {
-				if user.AuthedBy == name {
-					return identity, loto.HolderMachine, nil
-				}
-			}
+	if svc := a.AuthService(); svc != nil {
+		switch svc.Info(r).Via {
+		case auth.ViaToken, auth.ViaCert:
+			return identity, loto.HolderMachine, nil
 		}
 	}
 	return identity, loto.HolderHuman, nil

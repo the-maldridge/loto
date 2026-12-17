@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/the-maldridge/webapp"
+	"github.com/the-maldridge/webapp/auth"
 	"github.com/the-maldridge/webapp/db"
 	"github.com/the-maldridge/webapp/webapptest"
 
@@ -22,14 +23,14 @@ import (
 
 const uiTestPassword = "correct-horse-battery-staple"
 
-func newUIApp(t *testing.T) *webapptest.App {
+func newUIApp(t *testing.T, opts ...auth.Option) *webapptest.App {
 	t.Helper()
 	a := webapptest.NewApp(t,
 		webapp.WithDBOptions(db.WithAutoMigrate(loto.Models...)),
 		webapp.WithTheme("bulma"),
 		webapp.WithTemplates("loto", templateFS),
 	)
-	a.InstallAuth()
+	a.InstallAuth(opts...)
 	e := core.New(a.DB.Raw())
 	Register(a.App, e)
 	registerUI(a.App, e)
