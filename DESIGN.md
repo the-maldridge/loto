@@ -305,25 +305,34 @@ loto/
 ├── DESIGN.md            this document
 ├── AGENTS.md            agent onboarding, tasks, commands
 ├── go.mod               module github.com/the-maldridge/loto
-├── main.go              entry point: cmd.Execute()
+├── model.go             package loto: gorm models — Machine, Scope,
+│                        ScopeMember, Lock, LockEvent, WorkClass,
+│                        limits, selectors
+├── selector.go          package loto: label-selector matching
+│                        (methods on SelectorList live here because
+│                        Go forbids methods on non-local types)
 ├── cmd/                 cobra commands
-│   ├── root.go          global flags: --server, credentials
-│   ├── serve.go         loto serve: webapp.New, routes, Run
+│   ├── root.go          global flags: --server, --token
+│   ├── serve.go         loto serve: webapp wiring, reaper, Run
 │   ├── lock.go          loto lock/unlock/renew: API client calls
-│   └── status.go        loto status: what is locked, by whom
-├── model.go             gorm models: Machine, Scope, ScopeMember,
-│                        Lock, LockEvent, limits, selectors; synced
-│                        via the webapp db layer
+│   ├── status.go        loto status/events: what is locked, by whom
+│   └── loto/
+│       └── main.go      entry point: cmd.Execute()
+├── api/                 wire types shared by server and client
+├── client/              the CLI's JSON client, refusals included
 ├── core/                the lock engine, framework-free
-│   ├── acquire.go       transactional acquire / renew / release
-│   ├── limit.go         scope limit evaluation
-│   └── expand.go        machine -> scopes via the rule layer
-├── rules/               selector storage and matching
-├── server/              webapp wiring and handlers
-│   ├── api.go           lock operations: JSON for CLI and machines
-│   ├── config.go        configuration CRUD + impact preview
-│   └── ui.go            HTML views for humans (webapp module)
-└── templates/
+│   ├── engine.go        transactional acquire / renew / release
+│   ├── limits.go        scope limit evaluation
+│   └── checks.go        external webhook checks, fail-closed
+├── rules/               membership materialization and rebuilds
+└── server/              webapp wiring and handlers
+    ├── server.go        application construction, permissions,
+    │                    bootstrap account, route registration
+    ├── tokens.go        apitoken file format for machine tokens
+    ├── api.go           lock operations: JSON for CLI and machines
+    ├── config.go        configuration CRUD, guarded by LOTO:CONFIG
+    ├── impact.go        plan-time impact preview, writes nothing
+    └── ui.go            HTML views for humans (deferred)
 ```
 
 ## 7. Authentication and authorization
