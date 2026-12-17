@@ -1,0 +1,7 @@
+# A go.work is a property of one engineer's checkout, not of the
+# repository. It names a directory that only exists if the sibling
+# clone happens to be there.
+go.work
+go.work.sum
+*.db
+*.db-*
