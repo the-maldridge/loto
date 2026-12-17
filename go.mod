@@ -5,9 +5,9 @@ go 1.26.0
 require (
 	github.com/go-chi/chi/v5 v5.3.2
 	github.com/spf13/cobra v1.10.2
-	github.com/the-maldridge/authware v0.1.7
-	github.com/the-maldridge/webapp v0.0.3
-	github.com/the-maldridge/webapp-bulma v0.0.4
+	github.com/the-maldridge/authware v0.1.8
+	github.com/the-maldridge/webapp v0.0.5
+	github.com/the-maldridge/webapp-bulma v0.0.6
 	gorm.io/driver/postgres v1.6.3
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2
