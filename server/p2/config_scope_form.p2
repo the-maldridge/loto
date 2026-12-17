@@ -73,6 +73,15 @@
     </div>
   </div>
 
+  {% if draft.SelectorsLocked %}
+  <div class="field">
+    <label class="label" for="selectors">Selectors</label>
+    <div class="control">
+      <textarea class="textarea" id="selectors" rows="8" readonly>{{ draft.Selectors }}</textarea>
+    </div>
+    <p class="help">These selectors cannot be expressed in this form, so saving leaves them unchanged. Edit them through the API.</p>
+  </div>
+  {% else %}
   <div class="field">
     <label class="label" for="selectors">Selectors</label>
     <div class="control">
@@ -84,6 +93,7 @@
       match nothing <strong>refuses locks</strong> — an empty match is treated as a misconfiguration, not as freedom.
     </p>
   </div>
+  {% endif %}
 
   <div class="columns">
     <div class="column">

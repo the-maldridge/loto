@@ -2,9 +2,12 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -243,7 +246,7 @@ func scopesList(a *webapp.App) http.HandlerFunc {
 		for _, s := range scopes {
 			rows = append(rows, scopeRow{
 				Name:       s.Name,
-				Selectors:  formatSelectors(s.Selectors),
+				Selectors:  selectorsText(s.Selectors),
 				WriteLimit: limitText(s.WriteLimit),
 				ReadLimit:  limitText(s.ReadLimit),
 			})
@@ -253,8 +256,13 @@ func scopesList(a *webapp.App) http.HandlerFunc {
 }
 
 type scopeDraft struct {
-	Name       string
-	Selectors  string
+	Name      string
+	Selectors string
+
+	// SelectorsLocked marks selectors the textarea cannot express.
+	// They are shown as JSON and an edit leaves them alone.
+	SelectorsLocked bool
+
 	WriteLimit string
 	ReadLimit  string
 }
@@ -270,9 +278,11 @@ func scopeForm(a *webapp.App, isEdit bool) http.HandlerFunc {
 			}
 			draft = scopeDraft{
 				Name:       s.Name,
-				Selectors:  formatSelectors(s.Selectors),
+				Selectors:  selectorsText(s.Selectors),
 				WriteLimit: limitText(s.WriteLimit),
 				ReadLimit:  limitText(s.ReadLimit),
+
+				SelectorsLocked: !formEditable(s.Selectors),
 			}
 		}
 		renderScopeForm(a, w, r, draft, isEdit, nil, false)
@@ -310,12 +320,6 @@ func scopeSubmit(a *webapp.App, isEdit bool) http.HandlerFunc {
 			return
 		}
 
-		selectors, err := parseSelectors(draft.Selectors)
-		if err != nil {
-			a.Flash(w, auth.FlashError, err.Error())
-			renderScopeForm(a, w, r, draft, isEdit, nil, false)
-			return
-		}
 		writeLimit, err := parseLimit(draft.WriteLimit)
 		if err != nil {
 			a.Flash(w, auth.FlashError, "write limit: "+err.Error())
@@ -329,17 +333,32 @@ func scopeSubmit(a *webapp.App, isEdit bool) http.HandlerFunc {
 			return
 		}
 
-		// Class limits and external checks are not editable here; an edit
-		// preserves them rather than dropping them, because a form that
-		// silently deletes policy is worse than one that refuses to edit.
-		var classLimits []loto.ClassLimit
-		var checkers []loto.CheckerConfig
-		if isEdit {
-			var existing loto.Scope
-			if err := a.DB.Raw().Where("name = ?", draft.Name).First(&existing).Error; err == nil {
-				classLimits = existing.ClassLimits
-				checkers = existing.Checkers
+		// Class limits, external checks, and selectors the textarea
+		// cannot express are not editable here; an edit preserves them
+		// rather than dropping them, because a form that silently deletes
+		// policy is worse than one that refuses to edit.
+		var existing loto.Scope
+		err = a.DB.Raw().Where("name = ?", draft.Name).First(&existing).Error
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			if isEdit {
+				a.Fail(w, r, http.StatusNotFound, fmt.Errorf("no such scope %q", draft.Name))
+				return
 			}
+		case err != nil:
+			a.Fail(w, r, http.StatusInternalServerError, err)
+			return
+		}
+
+		var selectors loto.SelectorList
+		if isEdit && !formEditable(existing.Selectors) {
+			selectors = existing.Selectors
+			draft.Selectors = selectorsText(selectors)
+			draft.SelectorsLocked = true
+		} else if selectors, err = parseSelectors(draft.Selectors); err != nil {
+			a.Flash(w, auth.FlashError, err.Error())
+			renderScopeForm(a, w, r, draft, isEdit, nil, false)
+			return
 		}
 
 		proposed := api.ScopeParams{
@@ -347,8 +366,8 @@ func scopeSubmit(a *webapp.App, isEdit bool) http.HandlerFunc {
 			Selectors:   selectors,
 			WriteLimit:  writeLimit,
 			ReadLimit:   readLimit,
-			ClassLimits: classLimits,
-			Checkers:    checkers,
+			ClassLimits: existing.ClassLimits,
+			Checkers:    existing.Checkers,
 		}
 		report, err := evaluateImpact(a.DB.Raw(), api.ImpactRequest{Scope: &proposed})
 		if err != nil {
@@ -564,6 +583,29 @@ func deleteClassRow(a *webapp.App, name string) error {
 // Form field formatting and parsing
 //
 
+// formEditable reports whether the selectors survive a round trip
+// through the textarea. Match expressions never do, nor do labels
+// holding the form's own punctuation.
+func formEditable(list loto.SelectorList) bool {
+	parsed, err := parseSelectors(formatSelectors(list))
+	return err == nil && slices.EqualFunc(list, parsed, func(a, b loto.Selector) bool {
+		return len(a.MatchExpressions) == 0 && maps.Equal(a.MatchLabels, b.MatchLabels)
+	})
+}
+
+// selectorsText renders selectors for display: in the form's own syntax
+// when that is faithful, as JSON otherwise.
+func selectorsText(list loto.SelectorList) string {
+	if formEditable(list) {
+		return formatSelectors(list)
+	}
+	b, err := json.MarshalIndent(list, "", "  ")
+	if err != nil {
+		return err.Error()
+	}
+	return string(b)
+}
+
 // countViolations totals the violation lines across every scope in a
 // report. It is the number the confirmation gate keys on: a proposal that
 // would create violations is not committed without a second, explicit
@@ -617,8 +659,8 @@ func parseLabels(text string) (loto.Labels, error) {
 // matches every machine — is rendered as a bare asterisk, because an
 // empty line would be dropped and the selector would vanish.
 //
-// Match expressions are not representable in this form and are not shown;
-// a scope that uses them is edited through the API, not here.
+// Match expressions are not representable in this form; formEditable
+// detects such lists, and they are edited through the API, not here.
 func formatSelectors(list loto.SelectorList) string {
 	lines := make([]string, 0, len(list))
 	for _, s := range list {

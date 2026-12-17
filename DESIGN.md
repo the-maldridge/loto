@@ -245,6 +245,9 @@ Decided:
   config-only access: a pipeline or a terraform run holds
   `LOTO:CONFIG` and nothing else — it can reshape policy but cannot
   acquire locks or manage machines.
+- The UI form edits only selectors it can express faithfully. Others
+  (match expressions, or labels containing the form's punctuation) are
+  shown read-only and preserved across edits.
 - Configuration edits never evict held locks. An edit may change the
   posture of held locks — relabeling machines out of a scope,
   lowering a limit, deleting a scope — and resulting violations float
