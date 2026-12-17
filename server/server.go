@@ -15,6 +15,7 @@ import (
 
 	"github.com/the-maldridge/authware/backend/apitoken"
 	"github.com/the-maldridge/webapp"
+	"github.com/the-maldridge/webapp/adminui"
 	"github.com/the-maldridge/webapp/auth"
 	"github.com/the-maldridge/webapp/db"
 
@@ -43,6 +44,16 @@ var (
 	PermAudit      = auth.P("LOTO", "AUDIT")
 )
 
+// permissionsInfo declares loto's grants to the framework, which is what
+// makes the access control screen offer them.
+var permissionsInfo = webapp.ModuleInfo{
+	Name: "loto",
+	Permissions: []auth.Perm{
+		PermLock, PermReleaseAny, PermForce, PermAdmin, PermConfig, PermAudit,
+	},
+	Factory: func(*webapp.Scope) (any, error) { return struct{}{}, nil },
+}
+
 // EnvBootstrapIdentity and EnvBootstrapPassword name the account the
 // first boot makes sure exists. Setting one without the other is
 // reported at startup rather than producing an application with no
@@ -64,6 +75,7 @@ func New(opts ...webapp.Option) (*webapp.App, *core.Engine, error) {
 		webapp.WithTheme("bulma"),
 		webapp.WithTemplates("loto", templateFS),
 		webapp.WithDBOptions(db.WithAutoMigrate(loto.Models...)),
+		webapp.WithModule(permissionsInfo, adminui.Info),
 	}
 	a, err := webapp.New(append(defaults, opts...)...)
 	if err != nil {
@@ -122,7 +134,8 @@ func installAuth(a *webapp.App) error {
 }
 
 // bootstrap makes sure the operator can get in. The bootstrap account
-// receives LOTO:ADMIN, which implies every other LOTO grant.
+// receives LOTO:ADMIN, which implies every other LOTO grant, and
+// CORE:ADMIN, which opens the access control screen.
 func bootstrap(a *webapp.App) error {
 	identity := strings.TrimSpace(os.Getenv(EnvBootstrapIdentity))
 	password := os.Getenv(EnvBootstrapPassword)
@@ -148,8 +161,10 @@ func bootstrap(a *webapp.App) error {
 		}
 		slog.Info("bootstrap account created", "identity", identity)
 	}
-	if err := svc.Grant(ctx, identity, PermAdmin.String()); err != nil {
-		return fmt.Errorf("grant %s to %s: %w", PermAdmin, identity, err)
+	for _, p := range []auth.Perm{PermAdmin, auth.CoreAdmin()} {
+		if err := svc.Grant(ctx, identity, p.String()); err != nil {
+			return fmt.Errorf("grant %s to %s: %w", p, identity, err)
+		}
 	}
 	return nil
 }

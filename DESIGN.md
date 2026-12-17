@@ -372,6 +372,9 @@ loto/
 - Service automations that lock many machines may present a service
   certificate or bearer token instead; the mechanism choice is
   deployment policy, not a schema difference.
+- Accounts, groups, and tokens are managed on the framework's access
+  control screen at `/ui/admin/`, which requires `CORE:ADMIN`. The
+  bootstrap account holds it.
 - Permissions (`MODULE:GRANT` groups), first cut:
   - `LOTO:LOCK` acquire/renew/release own locks
   - `LOTO:RELEASE-ANY` release any lock (break-glass)
