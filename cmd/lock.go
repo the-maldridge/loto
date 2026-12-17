@@ -1,0 +1,169 @@
+package cmd
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"text/tabwriter"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/the-maldridge/loto"
+	"github.com/the-maldridge/loto/api"
+	"github.com/the-maldridge/loto/client"
+)
+
+var (
+	lockMode   string
+	lockClass  string
+	lockReason string
+	lockTTL    time.Duration
+	lockForce  bool
+)
+
+var lockCmd = &cobra.Command{
+	Use:   "lock <machine...>",
+	Short: "lock machines",
+	Long: "lock takes an all-or-nothing lock on every named machine. A\n" +
+		"refusal reports every check that failed in one answer, because\n" +
+		"an operator mid-incident should not learn violations one at a\n" +
+		"time.",
+	Args: cobra.MinimumNArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		params := api.AcquireParams{
+			Machines:  args,
+			Mode:      loto.Mode(lockMode),
+			WorkClass: lockClass,
+			Reason:    lockReason,
+			Force:     lockForce,
+		}
+		if lockTTL > 0 {
+			params.TTLSeconds = int64(lockTTL.Seconds())
+		}
+
+		resp, err := newClient().Acquire(cmd.Context(), params)
+		var refusals *client.Refusals
+		if errors.As(err, &refusals) {
+			for _, r := range refusals.Refusals {
+				fmt.Fprintf(cmd.ErrOrStderr(), "refused: %s\n", formatRefusal(r))
+			}
+			return err
+		}
+		if err != nil {
+			return err
+		}
+
+		for _, l := range resp.Cancelled {
+			fmt.Fprintf(cmd.OutOrStdout(), "cancelled lock %d (%s held by %s)\n",
+				l.ID, l.Machine, l.Holder)
+		}
+		printLocks(cmd, resp.Locks)
+		return nil
+	},
+}
+
+var unlockAny bool
+
+var unlockCmd = &cobra.Command{
+	Use:   "unlock <lock-id>",
+	Short: "release a lock",
+	Long: "unlock releases a lock you hold. Releasing someone else's lock\n" +
+		"requires --any and the server must grant you LOTO:RELEASE-ANY.",
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		id, err := parseLockID(args[0])
+		if err != nil {
+			return err
+		}
+		if err := newClient().Release(cmd.Context(), id, unlockAny); err != nil {
+			return err
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "released lock %d\n", id)
+		return nil
+	},
+}
+
+var renewTTL time.Duration
+
+var renewCmd = &cobra.Command{
+	Use:   "renew <lock-id>",
+	Short: "extend a lock",
+	Long: "renew extends a lock you hold. There is no grace window: the\n" +
+		"renewal re-passes the liveness and holder checks, and the scope\n" +
+		"limits were never bypassed by the original acquisition.",
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		id, err := parseLockID(args[0])
+		if err != nil {
+			return err
+		}
+		if renewTTL <= 0 {
+			return errors.New("--ttl must be positive")
+		}
+		lock, err := newClient().Renew(cmd.Context(), id, renewTTL)
+		if err != nil {
+			return err
+		}
+		printLocks(cmd, []api.Lock{*lock})
+		return nil
+	},
+}
+
+func init() {
+	lockCmd.Flags().StringVar(&lockMode, "mode", string(loto.ModeWrite), "lock mode: read, write, or write_exclusive")
+	lockCmd.Flags().StringVar(&lockClass, "class", "", "work class (write locks only)")
+	lockCmd.Flags().StringVar(&lockReason, "reason", "", "why the work is happening (mandatory)")
+	lockCmd.Flags().DurationVar(&lockTTL, "ttl", 0, "lock lifetime; required for machine holders, ignored for humans")
+	lockCmd.Flags().BoolVar(&lockForce, "force", false, "cancel conflicting locks instead of refusing (humans, LOTO:FORCE)")
+	_ = lockCmd.MarkFlagRequired("reason")
+
+	unlockCmd.Flags().BoolVar(&unlockAny, "any", false, "release another holder's lock (LOTO:RELEASE-ANY)")
+
+	renewCmd.Flags().DurationVar(&renewTTL, "ttl", time.Hour, "new lifetime for the lock")
+
+	rootCmd.AddCommand(lockCmd, unlockCmd, renewCmd)
+}
+
+func parseLockID(s string) (uint, error) {
+	id, err := strconv.ParseUint(s, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("malformed lock id %q", s)
+	}
+	return uint(id), nil
+}
+
+func formatRefusal(r api.Refusal) string {
+	switch {
+	case r.Machine != "" && r.Scope != "":
+		return fmt.Sprintf("%s/%s: %s", r.Machine, r.Scope, r.Reason)
+	case r.Machine != "":
+		return fmt.Sprintf("%s: %s", r.Machine, r.Reason)
+	case r.Scope != "":
+		return fmt.Sprintf("scope %s: %s", r.Scope, r.Reason)
+	}
+	return r.Reason
+}
+
+// printLocks renders locks as a table an operator can scan.
+func printLocks(cmd *cobra.Command, locks []api.Lock) {
+	if len(locks) == 0 {
+		fmt.Fprintln(cmd.OutOrStdout(), "no locks")
+		return
+	}
+	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "ID\tMACHINE\tMODE\tCLASS\tHOLDER\tKIND\tREASON\tEXPIRES")
+	for _, l := range locks {
+		expires := "until released"
+		if l.ExpiresAt != nil {
+			expires = l.ExpiresAt.Format(time.RFC3339)
+		}
+		class := l.WorkClass
+		if class == "" {
+			class = "-"
+		}
+		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			l.ID, l.Machine, l.Mode, class, l.Holder, l.HolderKind, l.Reason, expires)
+	}
+	w.Flush()
+}
