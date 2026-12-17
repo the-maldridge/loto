@@ -130,7 +130,7 @@ func acquire(a *webapp.App, e *core.Engine) http.HandlerFunc {
 func listLocks(a *webapp.App, e *core.Engine) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := a.DB.Raw().Model(&loto.Lock{}).
-			Where("expires_at IS NULL OR expires_at > ?", time.Now())
+			Where("expires_at IS NULL OR expires_at > ?", time.Now().UTC())
 
 		if machine := r.URL.Query().Get("machine"); machine != "" {
 			var m loto.Machine

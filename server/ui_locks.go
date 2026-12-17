@@ -63,7 +63,7 @@ func dashboard(a *webapp.App, _ *core.Engine) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var locks []loto.Lock
 		if err := a.DB.Raw().Model(&loto.Lock{}).
-			Where("expires_at IS NULL OR expires_at > ?", time.Now()).
+			Where("expires_at IS NULL OR expires_at > ?", time.Now().UTC()).
 			Order("id").Find(&locks).Error; err != nil {
 			a.Fail(w, r, http.StatusInternalServerError, err)
 			return
@@ -86,7 +86,7 @@ func dashboard(a *webapp.App, _ *core.Engine) http.HandlerFunc {
 				WorkClass:  l.WorkClass,
 				Reason:     l.Reason,
 				AcquiredAt: uiTime(l.AcquiredAt),
-				ExpiresAt:  expiryText(l.ExpiresAt, time.Now()),
+				ExpiresAt:  expiryText(l.ExpiresAt, time.Now().UTC()),
 				CanRelease: canLock && (mine || canReleaseAny),
 				ReleaseAny: !mine,
 			})

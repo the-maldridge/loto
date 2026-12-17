@@ -207,7 +207,7 @@ func deleteMachineRow(a *webapp.App, name string) error {
 		}
 		var held int64
 		if err := tx.Model(&loto.Lock{}).
-			Where("machine_id = ? AND (expires_at IS NULL OR expires_at > ?)", m.ID, time.Now()).
+			Where("machine_id = ? AND (expires_at IS NULL OR expires_at > ?)", m.ID, time.Now().UTC()).
 			Count(&held).Error; err != nil {
 			return err
 		}
@@ -422,7 +422,7 @@ func deleteScopeRow(a *webapp.App, name string) error {
 		if err := tx.Model(&loto.Lock{}).
 			Where("machine_id IN (?) AND (expires_at IS NULL OR expires_at > ?)",
 				tx.Model(&loto.ScopeMember{}).Select("machine_id").Where("scope_id = ?", s.ID),
-				time.Now()).
+				time.Now().UTC()).
 			Count(&held).Error; err != nil {
 			return err
 		}
@@ -549,7 +549,7 @@ func deleteClassRow(a *webapp.App, name string) error {
 		}
 		var held int64
 		if err := tx.Model(&loto.Lock{}).
-			Where("work_class = ? AND (expires_at IS NULL OR expires_at > ?)", name, time.Now()).
+			Where("work_class = ? AND (expires_at IS NULL OR expires_at > ?)", name, time.Now().UTC()).
 			Count(&held).Error; err != nil {
 			return err
 		}

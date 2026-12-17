@@ -66,6 +66,13 @@ func (e *Engine) WithCheckerFactory(f func(loto.CheckerConfig) Checker) *Engine 
 	return e
 }
 
+// clock is the engine's instant, always in UTC. SQLite stores times as
+// text and compares them as text, which orders correctly only when
+// every value carries the same offset.
+func (e *Engine) clock() time.Time {
+	return e.now().UTC()
+}
+
 // Refusal is one failed check in a refused acquisition: the machine
 // or scope it concerns, and why.
 type Refusal struct {
@@ -182,7 +189,7 @@ func (e *Engine) reportOnlyLimits(ctx context.Context, tx *gorm.DB, names []stri
 	for _, m := range machines {
 		ids = append(ids, m.ID)
 	}
-	return e.checkScopeLimits(ctx, tx, ids, req, e.now())
+	return e.checkScopeLimits(ctx, tx, ids, req, e.clock())
 }
 
 func validate(req AcquireRequest) error {
@@ -210,7 +217,7 @@ func validate(req AcquireRequest) error {
 }
 
 func (e *Engine) acquire(ctx context.Context, tx *gorm.DB, names []string, req AcquireRequest) (*AcquireResult, error) {
-	now := e.now()
+	now := e.clock()
 	var refusals Refusals
 
 	// An empty scope is a misconfiguration, and the whole acquisition

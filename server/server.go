@@ -80,6 +80,10 @@ func New(opts ...webapp.Option) (*webapp.App, *core.Engine, error) {
 	}
 
 	e := core.New(a.DB.Raw())
+	if err := e.NormalizeTimes(context.Background()); err != nil {
+		a.Close()
+		return nil, nil, fmt.Errorf("normalizing lock times: %w", err)
+	}
 	Register(a, e)
 	registerUI(a, e)
 	return a, e, nil

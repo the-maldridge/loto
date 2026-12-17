@@ -43,7 +43,7 @@ func impact(a *webapp.App) http.HandlerFunc {
 // to; a proposed scope is evaluated against the whole fleet.
 func evaluateImpact(d *gorm.DB, req api.ImpactRequest) (api.ImpactReport, error) {
 	report := api.ImpactReport{}
-	now := time.Now()
+	now := time.Now().UTC()
 
 	switch {
 	case req.Scope != nil:

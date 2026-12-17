@@ -175,6 +175,10 @@ reaper is a periodic sweep that deletes expired rows and writes their
 expiry events — pure bookkeeping that may lag arbitrarily without
 changing acquisition semantics.
 
+Stored times are UTC. SQLite compares them as text, so mixed offsets
+(a DST change, or a change of server timezone) would misorder expiry.
+Startup rewrites any older lock rows to UTC.
+
 Renewal extends `expires_at` and is valid only while the lock is still
 held; renewing an expired lock fails and the machine must re-acquire,
 re-passing every rule. No grace window: a machine that missed a

@@ -20,7 +20,7 @@ func (e *Engine) Renew(ctx context.Context, lockID uint, actor string, ttl time.
 		return nil, errors.New("TTL must be positive")
 	}
 
-	now := e.now()
+	now := e.clock()
 	var result *loto.Lock
 	err := e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var lock loto.Lock
@@ -57,7 +57,7 @@ func (e *Engine) Renew(ctx context.Context, lockID uint, actor string, ttl time.
 // set; the server layer gates that widening behind
 // LOTO:RELEASE-ANY.
 func (e *Engine) Release(ctx context.Context, lockID uint, actor string, any bool) error {
-	now := e.now()
+	now := e.clock()
 	return e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var lock loto.Lock
 		if err := tx.First(&lock, lockID).Error; err != nil {
@@ -78,7 +78,7 @@ func (e *Engine) Release(ctx context.Context, lockID uint, actor string, any boo
 // the clock, so an expired lock stops counting the instant its TTL
 // passes, whether or not the reaper has run.
 func (e *Engine) ReapExpired(ctx context.Context) ([]loto.Lock, error) {
-	now := e.now()
+	now := e.clock()
 
 	var reaped []loto.Lock
 	err := e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -102,4 +102,30 @@ func (e *Engine) ReapExpired(ctx context.Context) ([]loto.Lock, error) {
 		return nil, err
 	}
 	return reaped, nil
+}
+
+// NormalizeTimes rewrites the times on lock rows to UTC. Rows written
+// with a local offset would otherwise compare wrongly against the
+// engine's UTC instants, so it runs at startup before any request. It
+// is idempotent.
+func (e *Engine) NormalizeTimes(ctx context.Context) error {
+	return e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var locks []loto.Lock
+		if err := tx.Find(&locks).Error; err != nil {
+			return err
+		}
+		for _, l := range locks {
+			cols := map[string]any{
+				"acquired_at": l.AcquiredAt.UTC(),
+				"updated_at":  l.UpdatedAt.UTC(),
+			}
+			if l.ExpiresAt != nil {
+				cols["expires_at"] = l.ExpiresAt.UTC()
+			}
+			if err := tx.Model(&loto.Lock{}).Where("id = ?", l.ID).UpdateColumns(cols).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
