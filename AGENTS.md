@@ -22,6 +22,10 @@ go vet ./...
 gofmt -l .
 ```
 
+The concurrency tests need PostgreSQL and are skipped unless
+`LOTO_TEST_POSTGRES_DSN` holds a `postgres://` URL. Run them after
+changing anything that opens a transaction.
+
 ## Commit conventions
 
 - Heading: `<path>:<thing that changed>` — the path is what changed

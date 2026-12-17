@@ -11,6 +11,7 @@ import (
 
 	"github.com/the-maldridge/loto"
 	"github.com/the-maldridge/loto/api"
+	"github.com/the-maldridge/loto/internal/txn"
 	"github.com/the-maldridge/loto/rules"
 )
 
@@ -29,7 +30,7 @@ func putMachine(a *webapp.App) http.HandlerFunc {
 			return
 		}
 
-		err := a.DB.Raw().Transaction(func(tx *gorm.DB) error {
+		err := txn.Config(r.Context(), a.DB.Raw(), func(tx *gorm.DB) error {
 			var m loto.Machine
 			err := tx.Where("name = ?", params.Name).First(&m).Error
 			switch {
@@ -61,7 +62,7 @@ func putMachine(a *webapp.App) http.HandlerFunc {
 func deleteMachine(a *webapp.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := pathParam(r, "name")
-		err := a.DB.Raw().Transaction(func(tx *gorm.DB) error {
+		err := txn.Config(r.Context(), a.DB.Raw(), func(tx *gorm.DB) error {
 			var m loto.Machine
 			if err := tx.Where("name = ?", name).First(&m).Error; err != nil {
 				return err
@@ -105,7 +106,7 @@ func putScope(a *webapp.App) http.HandlerFunc {
 			Checkers:    params.Checkers,
 		}
 
-		err := a.DB.Raw().Transaction(func(tx *gorm.DB) error {
+		err := txn.Config(r.Context(), a.DB.Raw(), func(tx *gorm.DB) error {
 			var existing loto.Scope
 			err := tx.Where("name = ?", scope.Name).First(&existing).Error
 			switch {
@@ -138,7 +139,7 @@ func putScope(a *webapp.App) http.HandlerFunc {
 func deleteScope(a *webapp.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := pathParam(r, "name")
-		err := a.DB.Raw().Transaction(func(tx *gorm.DB) error {
+		err := txn.Config(r.Context(), a.DB.Raw(), func(tx *gorm.DB) error {
 			var s loto.Scope
 			if err := tx.Where("name = ?", name).First(&s).Error; err != nil {
 				return err
@@ -176,7 +177,7 @@ func putClass(a *webapp.App) http.HandlerFunc {
 			return
 		}
 
-		err := a.DB.Raw().Transaction(func(tx *gorm.DB) error {
+		err := txn.Config(r.Context(), a.DB.Raw(), func(tx *gorm.DB) error {
 			var existing loto.WorkClass
 			err := tx.Where("name = ?", params.Name).First(&existing).Error
 			switch {
@@ -201,7 +202,7 @@ func putClass(a *webapp.App) http.HandlerFunc {
 func deleteClass(a *webapp.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := pathParam(r, "name")
-		err := a.DB.Raw().Transaction(func(tx *gorm.DB) error {
+		err := txn.Config(r.Context(), a.DB.Raw(), func(tx *gorm.DB) error {
 			var c loto.WorkClass
 			if err := tx.Where("name = ?", name).First(&c).Error; err != nil {
 				return err

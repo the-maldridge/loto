@@ -90,6 +90,14 @@ Concurrency is enforced in the database (row locks on scope state,
 one transaction per request), never in process memory, so any number
 of replicas behave identically.
 
+On PostgreSQL, running at read committed, an acquisition locks its
+machine rows and then the rows of every scope they belong to, each in
+id order; renewal and release lock the machine row. Configuration
+writes take an exclusive advisory lock that acquisitions share, because
+the membership cache spans the fleet and rows not yet inserted cannot
+be row locked. SQLite serializes write transactions and needs none of
+this.
+
 Decided: acquisition across a multi-machine request is
 all-or-nothing. One transaction; any limit violation fails the entire
 request and leaves no partial state.
@@ -334,6 +342,8 @@ loto/
 │   ├── limits.go        scope limit evaluation
 │   └── checks.go        external webhook checks, fail-closed
 ├── rules/               membership materialization and rebuilds
+├── internal/txn/        transaction and locking rules
+├── internal/pgtest/     throwaway PostgreSQL schemas for tests
 └── server/              webapp wiring and handlers
     ├── server.go        application construction, permissions,
     │                    bootstrap account, route registration

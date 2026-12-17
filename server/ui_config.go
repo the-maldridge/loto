@@ -19,6 +19,7 @@ import (
 
 	"github.com/the-maldridge/loto"
 	"github.com/the-maldridge/loto/api"
+	"github.com/the-maldridge/loto/internal/txn"
 	"github.com/the-maldridge/loto/rules"
 )
 
@@ -192,7 +193,7 @@ func machineDelete(a *webapp.App) http.HandlerFunc {
 // membership for it in one transaction, the same invariant the JSON API
 // keeps: the membership cache is never stale between transactions.
 func saveMachine(a *webapp.App, ctx context.Context, name string, labels loto.Labels, create bool) error {
-	return a.DB.Raw().Transaction(func(tx *gorm.DB) error {
+	return txn.Config(ctx, a.DB.Raw(), func(tx *gorm.DB) error {
 		var m loto.Machine
 		err := tx.Where("name = ?", name).First(&m).Error
 		switch {
@@ -216,7 +217,7 @@ func saveMachine(a *webapp.App, ctx context.Context, name string, labels loto.La
 }
 
 func deleteMachineRow(a *webapp.App, name string) error {
-	return a.DB.Raw().Transaction(func(tx *gorm.DB) error {
+	return txn.Config(context.Background(), a.DB.Raw(), func(tx *gorm.DB) error {
 		var m loto.Machine
 		if err := tx.Where("name = ?", name).First(&m).Error; err != nil {
 			return err
@@ -424,7 +425,7 @@ func saveScope(a *webapp.App, ctx context.Context, p api.ScopeParams, create boo
 		ClassLimits: p.ClassLimits,
 		Checkers:    p.Checkers,
 	}
-	return a.DB.Raw().Transaction(func(tx *gorm.DB) error {
+	return txn.Config(ctx, a.DB.Raw(), func(tx *gorm.DB) error {
 		var existing loto.Scope
 		err := tx.Where("name = ?", scope.Name).First(&existing).Error
 		switch {
@@ -448,7 +449,7 @@ func saveScope(a *webapp.App, ctx context.Context, p api.ScopeParams, create boo
 }
 
 func deleteScopeRow(a *webapp.App, name string) error {
-	return a.DB.Raw().Transaction(func(tx *gorm.DB) error {
+	return txn.Config(context.Background(), a.DB.Raw(), func(tx *gorm.DB) error {
 		var s loto.Scope
 		if err := tx.Where("name = ?", name).First(&s).Error; err != nil {
 			return err
@@ -567,7 +568,7 @@ func classDelete(a *webapp.App) http.HandlerFunc {
 }
 
 func saveClass(a *webapp.App, name, description string, create bool) error {
-	return a.DB.Raw().Transaction(func(tx *gorm.DB) error {
+	return txn.Config(context.Background(), a.DB.Raw(), func(tx *gorm.DB) error {
 		var existing loto.WorkClass
 		err := tx.Where("name = ?", name).First(&existing).Error
 		switch {
@@ -585,7 +586,7 @@ func saveClass(a *webapp.App, name, description string, create bool) error {
 }
 
 func deleteClassRow(a *webapp.App, name string) error {
-	return a.DB.Raw().Transaction(func(tx *gorm.DB) error {
+	return txn.Config(context.Background(), a.DB.Raw(), func(tx *gorm.DB) error {
 		var c loto.WorkClass
 		if err := tx.Where("name = ?", name).First(&c).Error; err != nil {
 			return err

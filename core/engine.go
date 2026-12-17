@@ -33,6 +33,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/the-maldridge/loto"
+	"github.com/the-maldridge/loto/internal/txn"
 	"github.com/the-maldridge/loto/rules"
 )
 
@@ -161,7 +162,7 @@ func (e *Engine) Acquire(ctx context.Context, req AcquireRequest) (*AcquireResul
 	}
 
 	var result *AcquireResult
-	err := e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := txn.Acquisition(ctx, e.db, func(tx *gorm.DB) error {
 		var err error
 		result, err = e.acquire(ctx, tx, names, req)
 		return err
@@ -217,7 +218,6 @@ func validate(req AcquireRequest) error {
 }
 
 func (e *Engine) acquire(ctx context.Context, tx *gorm.DB, names []string, req AcquireRequest) (*AcquireResult, error) {
-	now := e.clock()
 	var refusals Refusals
 
 	// An empty scope is a misconfiguration, and the whole acquisition
@@ -235,7 +235,9 @@ func (e *Engine) acquire(ctx context.Context, tx *gorm.DB, names []string, req A
 
 	// Every named machine must exist.
 	var machines []loto.Machine
-	if err := tx.Where("name IN ?", names).Find(&machines).Error; err != nil {
+	// Locking the rows holds off every other request for these machines
+	// until this one commits.
+	if err := txn.ForUpdate(tx).Where("name IN ?", names).Order("id").Find(&machines).Error; err != nil {
 		return nil, err
 	}
 	byName := make(map[string]loto.Machine, len(machines))
@@ -258,6 +260,18 @@ func (e *Engine) acquire(ctx context.Context, tx *gorm.DB, names []string, req A
 	for _, m := range machines {
 		ids = append(ids, m.ID)
 	}
+
+	// Lock the touched scopes too, so that two requests for different
+	// machines cannot both fit under the same limit.
+	var scopes []loto.Scope
+	if err := txn.ForUpdate(tx).
+		Where("id IN (?)", tx.Model(&loto.ScopeMember{}).Select("scope_id").Where("machine_id IN ?", ids)).
+		Order("id").Find(&scopes).Error; err != nil {
+		return nil, err
+	}
+
+	// Read the clock only now: any wait for the locks above is over.
+	now := e.clock()
 
 	// In-flight locks on the requested machines. Held-ness is
 	// derived: the row exists and the TTL has not passed.

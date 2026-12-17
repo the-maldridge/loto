@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/the-maldridge/loto"
+	"github.com/the-maldridge/loto/internal/txn"
 )
 
 // Renew extends a still-held lock's TTL. Renewing an expired lock
@@ -20,13 +21,13 @@ func (e *Engine) Renew(ctx context.Context, lockID uint, actor string, ttl time.
 		return nil, errors.New("TTL must be positive")
 	}
 
-	now := e.clock()
 	var result *loto.Lock
-	err := e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var lock loto.Lock
-		if err := tx.First(&lock, lockID).Error; err != nil {
+	err := txn.Run(ctx, e.db, func(tx *gorm.DB) error {
+		lock, err := lockForChange(tx, lockID)
+		if err != nil {
 			return err
 		}
+		now := e.clock()
 		if !lock.Held(now) {
 			return fmt.Errorf("lock %d is no longer held; re-acquire", lockID)
 		}
@@ -35,9 +36,13 @@ func (e *Engine) Renew(ctx context.Context, lockID uint, actor string, ttl time.
 		}
 
 		exp := now.Add(ttl)
-		if err := tx.Model(&lock).
-			Updates(map[string]any{"expires_at": exp, "updated_at": now}).Error; err != nil {
-			return err
+		res := tx.Model(&lock).
+			Updates(map[string]any{"expires_at": exp, "updated_at": now})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
 		}
 		lock.ExpiresAt = &exp
 		lock.UpdatedAt = now
@@ -53,21 +58,42 @@ func (e *Engine) Renew(ctx context.Context, lockID uint, actor string, ttl time.
 	return result, nil
 }
 
+// lockForChange locks the machine a lock is on, then reads the lock,
+// so that renewal and release take their turn with acquisitions.
+func lockForChange(tx *gorm.DB, lockID uint) (loto.Lock, error) {
+	var lock loto.Lock
+	if err := tx.First(&lock, lockID).Error; err != nil {
+		return lock, err
+	}
+	var machine []loto.Machine
+	if err := txn.ForUpdate(tx).Where("id = ?", lock.MachineID).Find(&machine).Error; err != nil {
+		return lock, err
+	}
+	// Read again: it may have gone while waiting for the machine.
+	lock = loto.Lock{}
+	err := tx.First(&lock, lockID).Error
+	return lock, err
+}
+
 // Release removes a lock. The actor must be the holder unless any is
 // set; the server layer gates that widening behind
 // LOTO:RELEASE-ANY.
 func (e *Engine) Release(ctx context.Context, lockID uint, actor string, any bool) error {
-	now := e.clock()
-	return e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var lock loto.Lock
-		if err := tx.First(&lock, lockID).Error; err != nil {
+	return txn.Run(ctx, e.db, func(tx *gorm.DB) error {
+		lock, err := lockForChange(tx, lockID)
+		if err != nil {
 			return err
 		}
+		now := e.clock()
 		if lock.Holder != actor && !any {
 			return fmt.Errorf("lock %d is held by %s", lockID, lock.Holder)
 		}
-		if err := tx.Delete(&loto.Lock{}, lockID).Error; err != nil {
-			return err
+		res := tx.Delete(&loto.Lock{}, lockID)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
 		}
 		return writeEvent(tx, &lock, loto.EventReleased, actor, now, "")
 	})
@@ -81,21 +107,28 @@ func (e *Engine) ReapExpired(ctx context.Context) ([]loto.Lock, error) {
 	now := e.clock()
 
 	var reaped []loto.Lock
-	err := e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := txn.Run(ctx, e.db, func(tx *gorm.DB) error {
 		var expired []loto.Lock
 		if err := tx.Where("expires_at IS NOT NULL AND expires_at <= ?", now).
-			Find(&expired).Error; err != nil {
+			Order("id").Find(&expired).Error; err != nil {
 			return err
 		}
 		for _, lock := range expired {
-			if err := tx.Delete(&loto.Lock{}, lock.ID).Error; err != nil {
-				return err
+			// The condition is rechecked against the row as it is now:
+			// another replica may have reaped it, or a renewal extended
+			// it, since it was read.
+			res := tx.Where("expires_at <= ?", now).Delete(&loto.Lock{}, lock.ID)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				continue
 			}
 			if err := writeEvent(tx, &lock, loto.EventExpired, lock.Holder, now, ""); err != nil {
 				return err
 			}
+			reaped = append(reaped, lock)
 		}
-		reaped = expired
 		return nil
 	})
 	if err != nil {
@@ -109,7 +142,7 @@ func (e *Engine) ReapExpired(ctx context.Context) ([]loto.Lock, error) {
 // engine's UTC instants, so it runs at startup before any request. It
 // is idempotent.
 func (e *Engine) NormalizeTimes(ctx context.Context) error {
-	return e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return txn.Config(ctx, e.db, func(tx *gorm.DB) error {
 		var locks []loto.Lock
 		if err := tx.Find(&locks).Error; err != nil {
 			return err

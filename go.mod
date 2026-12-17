@@ -8,6 +8,7 @@ require (
 	github.com/the-maldridge/authware v0.1.7
 	github.com/the-maldridge/webapp v0.0.3
 	github.com/the-maldridge/webapp-bulma v0.0.4
+	gorm.io/driver/postgres v1.6.3
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2
 )
@@ -27,5 +28,4 @@ require (
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
-	gorm.io/driver/postgres v1.6.3 // indirect
 )
