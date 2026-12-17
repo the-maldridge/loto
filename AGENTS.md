@@ -16,11 +16,10 @@ adjacent at `../webapp`, wired in with a `go.work`.
 
 ## Commands
 
-None yet — no code is checked in. When the build lands, add fmt/vet/
-test commands here. Until then:
-
 ```bash
-CGO_ENABLED=1 go test -count=1 ./...   # once code exists; SQLite needs cgo
+CGO_ENABLED=1 go test -count=1 ./...   # SQLite needs cgo
+go vet ./...
+gofmt -l .
 ```
 
 ## Commit conventions
