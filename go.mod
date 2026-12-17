@@ -7,6 +7,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/the-maldridge/authware v0.1.7
 	github.com/the-maldridge/webapp v0.0.3
+	github.com/the-maldridge/webapp-bulma v0.0.4
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2
 )
