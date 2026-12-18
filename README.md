@@ -113,6 +113,12 @@ loto events
 loto unlock <lock-id>
 ```
 
+Automation signs in with a token and holds machine locks, which need a
+TTL. A person signs in with `--user alice` (the password comes from a
+prompt, `LOTO_PASSWORD` or `--password-file`; it is sent on every
+request, so use TLS or a network you trust) and holds
+human locks, which have no TTL and live until released.
+
 `loto lock --help` lists the rest. Run `loto serve --help` for the
 environment variables the server reads.
 

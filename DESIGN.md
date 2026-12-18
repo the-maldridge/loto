@@ -409,6 +409,16 @@ follows only non-prerelease tags.
   credential *is* the machine's identity. A host may target only the
   machine it is.
 - Service automations that lock many machines present a bearer token.
+- The CLI signs a person in with `--user` (or `LOTO_USER`), sending
+  HTTP Basic on every request, so it works through every password
+  backend, LDAP included, and makes a human holder. The password
+  comes from `LOTO_PASSWORD`, `--password-file`, or a prompt on the
+  terminal, never a flag. Whether the transport is encrypted is the
+  operator's choice (a server on a WireGuard interface may reasonably
+  not use TLS), so the CLI sends the password over whatever URL it is
+  given. Basic was chosen over a stored session because a session
+  expires (an hour by default) while a human lock does not: a run
+  that outlived its session could never release its own lock.
 - Accounts, groups, and tokens are managed on the framework's access
   control screen at `/ui/admin/`, which requires `CORE:ADMIN`. The
   bootstrap account holds it.
