@@ -125,20 +125,32 @@ var unlockCmd = &cobra.Command{
 	},
 }
 
-var renewTTL time.Duration
+var (
+	renewTTL     time.Duration
+	renewMachine string
+	renewReason  string
+)
 
 var renewCmd = &cobra.Command{
-	Use:   "renew <lock-id>",
+	Use:   "renew [<lock-id>]",
 	Short: "extend a lock",
-	Long: "renew extends a lock you hold. There is no grace window: the\n" +
-		"renewal re-passes the liveness and holder checks, and the scope\n" +
-		"limits were never bypassed by the original acquisition.",
-	Args: cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := parseLockID(args[0])
-		if err != nil {
-			return err
+	Long: "renew extends a lock you hold, named by its ID, or every lock on\n" +
+		"--machine whose reason is exactly --reason, for a caller that did\n" +
+		"not keep the ID. Unlike unlock, finding none that way is an error:\n" +
+		"a lock that is gone cannot be extended, and the caller must know.\n" +
+		"There is no grace window: the renewal re-passes the liveness and\n" +
+		"holder checks, and the scope limits were never bypassed by the\n" +
+		"original acquisition.",
+	Args: func(cmd *cobra.Command, args []string) error {
+		switch {
+		case renewMachine == "" && renewReason == "":
+			return cobra.ExactArgs(1)(cmd, args)
+		case renewMachine == "" || renewReason == "":
+			return errors.New("--machine and --reason go together")
 		}
+		return cobra.NoArgs(cmd, args)
+	},
+	RunE: func(cmd *cobra.Command, args []string) error {
 		if renewTTL <= 0 {
 			return errors.New("--ttl must be positive")
 		}
@@ -146,11 +158,36 @@ var renewCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		lock, err := c.Renew(cmd.Context(), id, renewTTL)
-		if err != nil {
-			return err
+		var ids []uint
+		if renewMachine == "" {
+			id, err := parseLockID(args[0])
+			if err != nil {
+				return err
+			}
+			ids = []uint{id}
+		} else {
+			locks, err := c.ListLocks(cmd.Context(), renewMachine)
+			if err != nil {
+				return err
+			}
+			for _, l := range locks {
+				if l.Reason == renewReason {
+					ids = append(ids, l.ID)
+				}
+			}
+			if len(ids) == 0 {
+				return fmt.Errorf("no lock on %s with reason %q", renewMachine, renewReason)
+			}
 		}
-		printLocks(cmd, []api.Lock{*lock})
+		var renewed []api.Lock
+		for _, id := range ids {
+			lock, err := c.Renew(cmd.Context(), id, renewTTL)
+			if err != nil {
+				return err
+			}
+			renewed = append(renewed, *lock)
+		}
+		printLocks(cmd, renewed)
 		return nil
 	},
 }
@@ -168,6 +205,8 @@ func init() {
 	unlockCmd.Flags().BoolVar(&unlockAny, "any", false, "release another holder's lock (LOTO:RELEASE-ANY)")
 
 	renewCmd.Flags().DurationVar(&renewTTL, "ttl", time.Hour, "new lifetime for the lock")
+	renewCmd.Flags().StringVar(&renewMachine, "machine", "", "renew by machine, with --reason")
+	renewCmd.Flags().StringVar(&renewReason, "reason", "", "renew locks with exactly this reason")
 
 	rootCmd.AddCommand(lockCmd, unlockCmd, renewCmd)
 }
