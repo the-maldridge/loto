@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for an update that requires a reboot
+
+[Path]
+# /var/run/reboot-required: /var/run is a link to /run.
+PathExists=/run/reboot-required
+
+[Install]
+WantedBy=multi-user.target

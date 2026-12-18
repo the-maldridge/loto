@@ -1,0 +1,20 @@
+[Unit]
+Description=Release the loto lock that covered a reboot
+Wants=network-online.target
+# Release only once the rest of the boot has finished.
+After=network-online.target multi-user.target
+# If another reboot is already due, loto-reboot takes it from here.
+ConditionPathExists=!/run/reboot-required
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+Environment=LOTO_MACHINE=%l
+EnvironmentFile=/etc/loto/agent.env
+ExecStart=/usr/local/bin/loto unlock --machine ${LOTO_MACHINE} --reason "reboot: update requires it"
+Restart=on-failure
+RestartSec=30s
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=multi-user.target

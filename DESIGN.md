@@ -152,6 +152,14 @@ bad patch rollout that reboots ten thousand hosts at once runs into
 the write budget of whatever scopes those hosts sit in, and the
 excess is refused. Scope limits double as reboot-storm throttles.
 
+The health check for a scope answers one question: is it safe to take
+this machine down now. A problem that a reboot would clear is left to
+a person; automation never overrides the refusal to get there.
+
+`contrib/` carries this workflow as systemd units around the `loto`
+command, with no scripts. The agent keeps no lock ID across the
+reboot, so it releases by machine and exact reason.
+
 ## 3. Lock lifecycle
 
 A lock's row exists only while the lock exists. The terminal
@@ -321,6 +329,7 @@ series of instructions.
 
 ```
 loto/
+├── contrib/             systemd units for hosts that reboot under a lock
 ├── DESIGN.md            this document
 ├── AGENTS.md            agent onboarding, tasks, commands
 ├── go.mod               module github.com/the-maldridge/loto

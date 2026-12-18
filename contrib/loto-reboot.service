@@ -1,0 +1,30 @@
+[Unit]
+Description=Reboot under a loto lock
+Wants=network-online.target
+After=network-online.target loto-reboot-done.service
+ConditionPathExists=/run/reboot-required
+# Keep asking for as long as the reboot is refused.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# Stay active once the reboot is requested, so that the path unit does
+# not start a second attempt while the host goes down.
+RemainAfterExit=yes
+
+# Defaults, any of which agent.env may override.
+Environment=LOTO_MACHINE=%l
+Environment=LOTO_REBOOT_TTL=30m
+Environment=LOTO_WORK_CLASS=
+EnvironmentFile=/etc/loto/agent.env
+
+# Give up a lock left by an attempt that never rebooted, so that every
+# reboot is checked afresh.
+ExecStartPre=/usr/local/bin/loto unlock --machine ${LOTO_MACHINE} --reason "reboot: update requires it"
+# A refusal here fails the unit, and nothing below runs.
+ExecStart=/usr/local/bin/loto lock ${LOTO_MACHINE} --mode write_exclusive --ttl ${LOTO_REBOOT_TTL} --class=${LOTO_WORK_CLASS} --reason "reboot: update requires it"
+ExecStart=/usr/bin/systemctl reboot
+
+Restart=on-failure
+RestartSec=5min
+TimeoutStartSec=5min
