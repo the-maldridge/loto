@@ -26,6 +26,12 @@ type Client struct {
 	// means it will not work; the server's answer says so.
 	Token string
 
+	// User and Password sign requests with HTTP Basic, which makes the
+	// caller a human holder: the server decides holder kind from how a
+	// request authenticated, and a password is what a person carries.
+	// Token wins when both are set.
+	User, Password string
+
 	// HTTP is the transport. Nil means a sensible default.
 	HTTP *http.Client
 }
@@ -189,6 +195,8 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte) (*htt
 	}
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
+	} else if c.User != "" {
+		req.SetBasicAuth(c.User, c.Password)
 	}
 
 	httpClient := c.HTTP

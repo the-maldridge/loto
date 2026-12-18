@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	ber "github.com/go-asn1-ber/asn1-ber"
@@ -168,5 +169,46 @@ func TestLDAPIncompleteConfiguration(t *testing.T) {
 	t.Setenv("AUTHWARE_LDAP_BIND_TEMPLATE", "")
 	if _, err := authOptions(); err == nil {
 		t.Fatal("accepted a URL with no base DN")
+	}
+}
+
+// The CLI signs a person in with HTTP Basic on every request, so a
+// directory password has to work there too, and make a human holder.
+func TestLDAPBasicAPI(t *testing.T) {
+	t.Setenv("AUTHWARE_LDAP_URL", fakeLDAP(t,
+		"uid=alice,ou=people,dc=example,dc=com", "s3cret",
+		"cn=operators,ou=groups,dc=example,dc=com"))
+	t.Setenv("AUTHWARE_LDAP_BASEDN", "dc=example,dc=com")
+	t.Setenv("AUTHWARE_LDAP_GROUPATTR", "memberOf")
+	t.Setenv("AUTHWARE_LDAP_BIND_TEMPLATE", "uid=%s,ou=people,dc=example,dc=com")
+
+	a := ldapApp(t)
+	if err := a.AuthService().GrantGroupPermission(t.Context(), "operators", PermLock.String()); err != nil {
+		t.Fatal(err)
+	}
+	seedUIMachine(t, a, "pump-1", nil)
+
+	acquire := func(password string) int {
+		req, err := http.NewRequest(http.MethodPost, "/api/v1/locks",
+			strings.NewReader(`{"machines":["pump-1"],"mode":"write","reason":"bearing swap"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.SetBasicAuth("alice", password)
+		return a.Do(req).StatusCode
+	}
+	if got := acquire("wrong"); got != http.StatusUnauthorized {
+		t.Fatalf("wrong directory password: got %d, want 401", got)
+	}
+	if got := acquire("s3cret"); got != http.StatusOK && got != http.StatusCreated {
+		t.Fatalf("directory password over Basic: got %d", got)
+	}
+	var l loto.Lock
+	if err := a.DB.Raw().First(&l).Error; err != nil {
+		t.Fatal(err)
+	}
+	if l.Holder != "alice" || l.HolderKind != loto.HolderHuman {
+		t.Errorf("got %s lock held by %q, want a human lock held by alice", l.HolderKind, l.Holder)
 	}
 }
