@@ -1,0 +1,8 @@
+# Records, from the controller, which locks exist while each host's turn runs.
+- hosts: all
+  gather_facts: false
+  tasks:
+    - name: record locks
+      ansible.builtin.shell: loto status > /work/during-{{ inventory_hostname }}.txt
+      check_mode: false
+      changed_when: false

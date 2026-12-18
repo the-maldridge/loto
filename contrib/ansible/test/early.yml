@@ -1,0 +1,8 @@
+# web2 is slow. By the time it looks, web1 has finished and must have let go.
+- hosts: all
+  gather_facts: false
+  tasks:
+    - name: wait, then record locks
+      ansible.builtin.shell: sleep 3 && loto status > /work/early.txt
+      when: inventory_hostname == "web2"
+      changed_when: false

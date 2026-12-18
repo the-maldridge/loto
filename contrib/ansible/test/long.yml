@@ -1,0 +1,6 @@
+# Runs longer than the lock's TTL, so only renewal keeps the lock alive.
+- hosts: web2
+  gather_facts: false
+  tasks:
+    - ansible.builtin.shell: sleep 8 && loto status > /work/long.txt
+      changed_when: false

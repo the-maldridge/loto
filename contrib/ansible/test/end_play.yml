@@ -1,0 +1,9 @@
+# The first host to run ends the whole play while the others are still waiting
+# to be admitted. The run must end, not wait for hosts that will never start.
+- hosts: all
+  gather_facts: false
+  tasks:
+    - ansible.builtin.meta: end_play
+      when: inventory_hostname == "web2"
+    - ansible.builtin.shell: sleep 2
+      changed_when: false

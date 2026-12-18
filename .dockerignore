@@ -5,4 +5,5 @@ go.work
 go.work.sum
 *.db
 *.db-*
-contrib
+contrib/*
+!contrib/ansible

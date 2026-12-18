@@ -1,0 +1,8 @@
+# Each host takes two seconds, so a scope limit of two shows as waves.
+- hosts: all
+  gather_facts: false
+  tasks:
+    - ansible.builtin.shell: sleep 2 && touch /work/ran-{{ inventory_hostname }}
+      changed_when: false
+    - ansible.builtin.shell: "true"
+      changed_when: false

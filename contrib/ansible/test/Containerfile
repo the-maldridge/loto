@@ -1,0 +1,23 @@
+# End-to-end test of the loto strategy plugin: real ansible-core against a
+# real loto server, with every "host" on the local connection. Build from the
+# repository root:
+#
+#   podman build -f contrib/ansible/test/Containerfile -t loto-ansible-test .
+#   podman run --rm loto-ansible-test
+#
+# ANSIBLE_CORE picks the version under test: --build-arg ANSIBLE_CORE='ansible-core==2.18.*'
+ARG GO_VERSION=1.26
+ARG PYTHON_VERSION=3.13
+FROM golang:${GO_VERSION}-alpine AS build
+RUN apk add --no-cache gcc musl-dev
+WORKDIR /src
+COPY . .
+ENV CGO_ENABLED=1 GOWORK=off
+RUN go build -trimpath -ldflags '-linkmode external -extldflags "-static"' -o /out/loto ./cmd/loto
+
+FROM python:${PYTHON_VERSION}-slim
+ARG ANSIBLE_CORE=ansible-core
+RUN pip install --no-cache-dir "${ANSIBLE_CORE}"
+COPY --from=build /out/loto /usr/local/bin/loto
+COPY contrib/ansible /ansible
+CMD ["python", "/ansible/test/e2e.py"]

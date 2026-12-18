@@ -1,0 +1,9 @@
+# Two hosts at a time, so each batch fits the scope's limit of two.
+- hosts: all
+  serial: 2
+  gather_facts: false
+  tasks:
+    - name: record locks
+      ansible.builtin.shell: loto status > /work/during-{{ inventory_hostname }}.txt
+      check_mode: false
+      changed_when: false

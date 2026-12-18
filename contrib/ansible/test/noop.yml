@@ -1,0 +1,6 @@
+# Touches nothing, so it passes whether or not loto can be reached.
+- hosts: all
+  gather_facts: false
+  tasks:
+    - ansible.builtin.debug:
+        msg: ran
