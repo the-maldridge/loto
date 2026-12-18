@@ -160,6 +160,35 @@ a person; automation never overrides the refusal to get there.
 command, with no scripts. The agent keeps no lock ID across the
 reboot, so it releases by machine and exact reason.
 
+### Ansible
+
+`contrib/ansible` is a strategy plugin that locks the hosts a play
+changes, so a person running ansible holds human locks on exactly what
+they are changing. It locks at the controller, not at the hosts: only
+the controller knows what the run is for and which hosts it will
+touch, and only there can a refusal stop work before a host changes.
+
+Under `host_pinned`, the mode for runs of thousands of hosts, each
+host is admitted through loto as it starts and released as it
+finishes. A refusal makes the host wait and ask again, so a scope's
+limits become the concurrency of the run, as they do for reboots. This
+needs the CLI to say whether waiting can help, so a refused lock exits
+3 when it might and 4 when it cannot (an unknown machine, a host
+locking another), and 1 for everything else. A lock that fails for
+any other reason fails a write run closed. Under `linear`, which runs
+hosts in lockstep and cannot wait on one, the batch is locked
+all-or-nothing instead. A `--check` run takes read locks and goes on
+without them if loto cannot be reached. There is no skip switch, since
+the stock strategy is the same bypass.
+
+A strategy plugin was chosen over a callback because only a strategy
+can refuse to start work. It relies on a few private parts of
+Ansible's scheduler, so a tripwire refuses to queue a task on a host
+that was not admitted, and the end-to-end test runs against every
+ansible-core from 2.16. ansible-core 2.22 deprecates third-party
+strategy plugins with no replacement planned, so this will need
+rework when that is removed.
+
 ## 3. Lock lifecycle
 
 A lock's row exists only while the lock exists. The terminal
@@ -331,7 +360,8 @@ series of instructions.
 loto/
 ├── .github/workflows/   ci.yml (checks) and release.yml (tagged releases)
 ├── Dockerfile           static musl build, final image FROM scratch
-├── contrib/             systemd units for hosts that reboot under a lock
+├── contrib/             systemd units for hosts that reboot under a lock,
+│                        and an ansible strategy plugin that locks batches
 ├── DESIGN.md            this document
 ├── AGENTS.md            agent onboarding, tasks, commands
 ├── go.mod               module github.com/the-maldridge/loto
