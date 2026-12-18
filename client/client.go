@@ -161,6 +161,17 @@ type Refusals struct {
 	Refusals []api.Refusal
 }
 
+// Retryable reports whether waiting could change the answer: nothing in
+// the report is permanent.
+func (r *Refusals) Retryable() bool {
+	for _, x := range r.Refusals {
+		if x.Permanent {
+			return false
+		}
+	}
+	return true
+}
+
 func (r *Refusals) Error() string {
 	if len(r.Refusals) == 0 {
 		return "acquisition refused"

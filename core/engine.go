@@ -80,6 +80,11 @@ type Refusal struct {
 	Machine string `json:"machine,omitempty"`
 	Scope   string `json:"scope,omitempty"`
 	Reason  string `json:"reason"`
+
+	// Permanent marks a refusal that waiting cannot cure: the request
+	// itself is wrong, as opposed to the fleet being busy. A caller that
+	// retries a refused acquisition must not retry these.
+	Permanent bool `json:"permanent,omitempty"`
 }
 
 // Refusals is the aggregated report of every check that failed.
@@ -236,8 +241,9 @@ func selfOnly(req AcquireRequest) error {
 	for _, name := range req.Machines {
 		if name != req.OnlyMachine {
 			refusals = append(refusals, Refusal{
-				Machine: name,
-				Reason:  fmt.Sprintf("host %s may only lock itself", req.OnlyMachine),
+				Machine:   name,
+				Reason:    fmt.Sprintf("host %s may only lock itself", req.OnlyMachine),
+				Permanent: true,
 			})
 		}
 	}
@@ -276,7 +282,7 @@ func (e *Engine) acquire(ctx context.Context, tx *gorm.DB, names []string, req A
 	}
 	for _, name := range names {
 		if _, ok := byName[name]; !ok {
-			refusals = append(refusals, Refusal{Machine: name, Reason: "unknown machine"})
+			refusals = append(refusals, Refusal{Machine: name, Reason: "unknown machine", Permanent: true})
 		}
 	}
 	// Unknown machines do not stop the evaluation of the rest: the

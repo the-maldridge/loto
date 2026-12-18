@@ -51,6 +51,9 @@ type Refusal struct {
 	Machine string `json:"machine,omitempty"`
 	Scope   string `json:"scope,omitempty"`
 	Reason  string `json:"reason"`
+
+	// Permanent is set when waiting cannot cure the refusal.
+	Permanent bool `json:"permanent,omitempty"`
 }
 
 // AcquireResponse reports what an acquisition created. On refusal the

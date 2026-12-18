@@ -76,7 +76,7 @@ func writeEngineError(w http.ResponseWriter, err error) {
 	if errors.As(err, &refusals) {
 		out := make([]api.Refusal, 0, len(refusals))
 		for _, x := range refusals {
-			out = append(out, api.Refusal{Machine: x.Machine, Scope: x.Scope, Reason: x.Reason})
+			out = append(out, api.Refusal{Machine: x.Machine, Scope: x.Scope, Reason: x.Reason, Permanent: x.Permanent})
 		}
 		writeJSON(w, http.StatusUnprocessableEntity, api.AcquireResponse{Refusals: out})
 		return

@@ -164,7 +164,7 @@ func (e *Engine) runChecks(ctx context.Context, names []string, req AcquireReque
 	var refusals Refusals
 	for _, name := range names {
 		if !present[name] {
-			refusals = append(refusals, Refusal{Machine: name, Reason: "no such machine"})
+			refusals = append(refusals, Refusal{Machine: name, Reason: "no such machine", Permanent: true})
 		}
 	}
 

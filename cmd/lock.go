@@ -28,7 +28,11 @@ var lockCmd = &cobra.Command{
 	Long: "lock takes an all-or-nothing lock on every named machine. A\n" +
 		"refusal reports every check that failed in one answer, because\n" +
 		"an operator mid-incident should not learn violations one at a\n" +
-		"time.",
+		"time.\n\n" +
+		"Exit status: 0 granted; 3 refused, and waiting may change that\n" +
+		"(a limit is full, the machine is held); 4 refused, and waiting\n" +
+		"cannot (an unknown machine, a host locking another); 1 any\n" +
+		"other failure, such as an unreachable server.",
 	Args: cobra.MinimumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		params := api.AcquireParams{
