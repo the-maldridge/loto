@@ -67,27 +67,60 @@ var lockCmd = &cobra.Command{
 	},
 }
 
-var unlockAny bool
+var (
+	unlockAny     bool
+	unlockMachine string
+	unlockReason  string
+)
 
 var unlockCmd = &cobra.Command{
-	Use:   "unlock <lock-id>",
+	Use:   "unlock [<lock-id>]",
 	Short: "release a lock",
-	Long: "unlock releases a lock you hold. Releasing someone else's lock\n" +
-		"requires --any and the server must grant you LOTO:RELEASE-ANY.",
-	Args: cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := parseLockID(args[0])
-		if err != nil {
-			return err
+	Long: "unlock releases a lock you hold, named by its ID, or every lock\n" +
+		"on --machine whose reason is exactly --reason, for a caller that\n" +
+		"did not keep the ID. Finding none that way is not an error.\n" +
+		"Releasing someone else's lock requires its ID, --any, and\n" +
+		"LOTO:RELEASE-ANY.",
+	Args: func(cmd *cobra.Command, args []string) error {
+		switch {
+		case unlockMachine == "" && unlockReason == "":
+			return cobra.ExactArgs(1)(cmd, args)
+		case unlockMachine == "" || unlockReason == "":
+			return errors.New("--machine and --reason go together")
+		case unlockAny:
+			return errors.New("--any takes a lock ID")
 		}
+		return cobra.NoArgs(cmd, args)
+	},
+	RunE: func(cmd *cobra.Command, args []string) error {
 		c, err := newClient()
 		if err != nil {
 			return err
 		}
-		if err = c.Release(cmd.Context(), id, unlockAny); err != nil {
-			return err
+		var ids []uint
+		if unlockMachine == "" {
+			id, err := parseLockID(args[0])
+			if err != nil {
+				return err
+			}
+			ids = []uint{id}
+		} else {
+			locks, err := c.ListLocks(cmd.Context(), unlockMachine)
+			if err != nil {
+				return err
+			}
+			for _, l := range locks {
+				if l.Reason == unlockReason {
+					ids = append(ids, l.ID)
+				}
+			}
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "released lock %d\n", id)
+		for _, id := range ids {
+			if err := c.Release(cmd.Context(), id, unlockAny); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "released lock %d\n", id)
+		}
 		return nil
 	},
 }
@@ -130,6 +163,8 @@ func init() {
 	lockCmd.Flags().BoolVar(&lockForce, "force", false, "cancel conflicting locks instead of refusing (humans, LOTO:FORCE)")
 	_ = lockCmd.MarkFlagRequired("reason")
 
+	unlockCmd.Flags().StringVar(&unlockMachine, "machine", "", "release by machine, with --reason")
+	unlockCmd.Flags().StringVar(&unlockReason, "reason", "", "release locks with exactly this reason")
 	unlockCmd.Flags().BoolVar(&unlockAny, "any", false, "release another holder's lock (LOTO:RELEASE-ANY)")
 
 	renewCmd.Flags().DurationVar(&renewTTL, "ttl", time.Hour, "new lifetime for the lock")
