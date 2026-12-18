@@ -329,6 +329,8 @@ series of instructions.
 
 ```
 loto/
+├── .github/workflows/   ci.yml (checks) and release.yml (tagged releases)
+├── Dockerfile           static musl build, final image FROM scratch
 ├── contrib/             systemd units for hosts that reboot under a lock
 ├── DESIGN.md            this document
 ├── AGENTS.md            agent onboarding, tasks, commands
@@ -369,6 +371,22 @@ loto/
     └── p2/              Bulma templates: dashboard, acquire, events,
                          and the configuration pages
 ```
+
+### Releases
+
+Pushing a `v*` tag runs the CI checks, then publishes a multi-arch
+(amd64, arm64) image to GHCR and a GitHub release holding the same
+binaries and a `SHA256SUMS` file. The SQLite driver is cgo, so the
+binary is linked statically against musl in an Alpine build stage and
+the image is `FROM scratch`: the binary, a CA bundle for outbound TLS
+(checkers, LDAP), and a `/data` volume for the SQLite file. Each
+architecture builds on a native runner, because emulating arm64 makes
+a cgo compile impractically slow. The image sets no `USER`, so the
+runner chooses the uid, and `/data` is world-writable (sticky) to
+allow for that. Point `LOTO_DB_DSN` and `LOTO_DB_DRIVER` at
+PostgreSQL to leave SQLite.
+Tags `X.Y.Z`, `X.Y` and (outside 0.x) `X` are published; `latest`
+follows only non-prerelease tags.
 
 ## 7. Authentication and authorization
 
